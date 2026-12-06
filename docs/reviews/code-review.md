@@ -174,3 +174,51 @@ Otherwise the workflow is correct: `npm ci` uses the lockfile, the steps run in 
   - An `'unknown'` answer fires the rule and is flagged.
   - An absent exemption input fires the rule and is flagged.
 - **Dependency pinning.** Every dependency is pinned exactly in `package.json`, with a lockfile. The only runtime dependency is `fflate`. `engines` asks for Node 22.12 or later, which matches CI's Node 22.
+
+## Resolution
+
+Engineer follow-up, 2026-12-06. Commits on `claude/project-thread-ctl2q3`:
+`95c8870` (S1, S2), `1d96f92` (rules and package), `bbb02c4` (CI),
+`76436d8` (applicant form). Tests are named after the item in
+`tests/unit/review-fixes.test.ts`, `tests/acceptance/bp-sfd.test.ts` and
+`tests/e2e/review-fixes.spec.ts`.
+
+### Spec
+
+| Item | Status | Notes |
+|---|---|---|
+| S1 | Fixed (`95c8870`) | `schedules-c` needs `isBP` (matrix "Applies to": Part 9 BP). Contract §4.2 and §16 item 13; CONTRACT-ISSUES.md item 14; acceptance test for an SPR-only application. |
+| S2 | Fixed (`95c8870`) | BP-SFD-002/003 fire on `SFD_SCOPE` (matrix "Applies to": BP-SFD, BP-CH, BP-SFD-ALT). Contract §13.2 and §16 item 14; CONTRACT-ISSUES.md item 15; tests for deck, solar and a new coach house. No existing test asserted the old reading, so none was changed. |
+| S3 (nit) | Documented (`1d96f92`) | Kept as coded; recorded as contract §16 item 15, to be confirmed with staff under Q-DP-8. |
+| S4 (nit) | Fixed (`1d96f92`) | The question's `answered` flag uses the `contractor.business_licence` fallback (§2.2). |
+
+### Correctness and quality
+
+| Item | Status | Notes |
+|---|---|---|
+| C1 | Fixed (`1d96f92`, `76436d8`) | `PackageState.declaration` → `manifest.declaration` (`truthful`, `signature`, `signedAt`) and a Declaration section in `summary.html` (escaped). The app passes it with the signing time. Contract §12. |
+| C2 | Fixed (`1d96f92`, `76436d8`) | `src/rules/sanitize.ts` cleans answers in `evaluate` and `buildPackage` (lists, objects, negatives). `normalizeDraft` checks every draft field; the first render falls back to a blank form. |
+| C3 | Fixed (`76436d8`) | The draft records the snapshot date of its address rows. If it differs from the address index, the address is looked up again (parcel picked again by PID for a multi-parcel address); if it is gone, the applicant is asked to search again. |
+| C4 | Fixed (`1d96f92`) | `registered_professionals` keeps only `DISCIPLINES`; `safeDir` cleans zip directories (no `..`, no `/`). |
+| C5 | Fixed (`1d96f92`, `76436d8`) | No build over 250 MiB even with `allowIncomplete`; at most 10 files per document zipped; `addFiles` refuses a file that would pass 250 MiB. |
+| C6 | Fixed (`1d96f92`) | Negative numbers are absent; 0 trees counts as 1 in the tree fees. Contract §2.2. |
+| C7 | Fixed (`bbb02c4`) | Actions pinned to commit SHAs (resolved with `git ls-remote`) with version comments; `cancel-in-progress` is false on `main`. |
+| C8 | Fixed (`76436d8`) | Field removed. The Review step explains that the code is set when actually applying to the District. The draft and package still strip any stored code. |
+
+### Nits
+
+| Item | Status | Notes |
+|---|---|---|
+| N1 | Fixed (`76436d8`) | Zone link rendered only for `https://` URLs. |
+| N2 | Fixed (`76436d8`) | CSP meta: `default-src 'self'`, `script-src 'self'`, no objects or form actions. `style-src` also allows `'unsafe-inline'` for the progress meter width and Vite's dev-server CSS. All e2e tests run against the built app with the policy in place. |
+| N3 | Fixed (`76436d8`) | `askedFields` removed. |
+| N4 | Fixed (`76436d8`) | The message uses `MAX_FILES_PER_REQUIREMENT`. |
+| N5 | Fixed (`76436d8`) | Limits checked again after the file is read. |
+| N6 | Fixed (`76436d8`) | Request token on address and parcel picks; load failures show a message. |
+| N7 | Fixed (`76436d8`) | Unreadable plumbing quantities are kept as typed and reported on Continue. Lists are separated by semicolons or spaces, so "1,500" is read as 1500. |
+| N8 | Fixed (`1d96f92`) | The summary shows `site_address`; the file name uses it when no parcel matched (e2e expectation updated). |
+| N9 | Fixed (`76436d8`) | `gen-row-sources.mjs --check` plus a unit test. |
+| N10 | Fixed (`1d96f92`) | `suite_rented` cites both BP-CH-005 and BP-SS-006. |
+| N11 | Fixed (`76436d8`, `1d96f92`) | F-BP-2 is labelled "credited against the permit fee at issuance? Not confirmed", with a note under the totals in the UI and the summary. |
+| N12 | Not fixed | `old-prototype/` is the unchanged legacy page, deployed on purpose for comparison. Removing its Maps script changes that page, so the owner should decide. |
+| N13 | Not fixed | Acceptable per the review; the drift test still guards the two copies. |

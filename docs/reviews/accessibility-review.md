@@ -212,3 +212,72 @@ The simplest fix is to add a one-line hint the first time each term appears; mos
 3. A4 and A7: make "optional" and "Not sure" truthful.
 4. A5 and A6, then P2–P5.
 5. The rewrites table and the nits.
+
+## Resolution
+
+Engineer follow-up, 2026-12-06. UI changes are in commit `76436d8`; catalogue
+text is in `76436d8` (`src/rules/catalogue.ts`). Regression tests are in
+`tests/e2e/review-fixes.spec.ts` and the updated `journeys.spec.ts` and
+`a11y.spec.ts`. An ad-hoc axe run with `best-practice` added found no
+violations on any step, including with a toggletip open.
+
+### Accessibility
+
+| Item | Status | Notes |
+|---|---|---|
+| A1 | Fixed | Toggletip: `<button aria-expanded aria-controls>` and a panel with `hidden`. Escape anywhere closes it and returns focus to the button. An outside click or focus leaving it also closes it. The hover and focus-within display rules are gone. |
+| A2 | Fixed | No `role=alert`. The summary gets focus and is frozen until the next Continue or Download; inline messages update live. |
+| A3 | Fixed | One announcement 1.5 s after answers settle, describing the change ("2 more documents needed, 1 new warning"). Warning wrappers are not live. An address pick is announced only in `#address-status`. |
+| A4 | Fixed | Phone and Cell are one group, "Enter at least one phone number", with no "(optional)". The mailing address is required, with the reason, when the applicant is not the owner. |
+| A5 | Fixed | Applicant fields: `name`, `organization`, `email`, `tel`, `mobile tel`, `street-address`, `postal-code` (manual address too). Other people: `off`. The code comment notes the test build. |
+| A6 | Fixed | The hint is under the legend, `id="applicant_role-hint"`, in `aria-describedby`; its wording matches `validate.ts`. |
+| A7 | Fixed | The lede says "Where you see 'Not sure'…". A count or depth that follows a "Not sure" answer (`protected_trees_count`, `soil_max_depth_m`) becomes optional with a hint. Choice questions did not get a "Not sure" option: their values are rules-engine enums. |
+
+### Nits
+
+| Item | Status | Notes |
+|---|---|---|
+| N1 | Fixed | The banner is `role="region" aria-label="Test build notice"`. |
+| N2 | Fixed | The side panel is "Your document checklist"; the fee table wrapper is "Fee table (scrolls sideways)". |
+| N3 | Fixed | The rail heading is now a plain label, not an `h2`. The error summary stays above the `h1` (GOV.UK pattern). |
+| N4 | Fixed | The title is prefixed "Error: " while the summary shows. |
+| N5 | Fixed | No sr status text on the current step (only `aria-current`). |
+| N6 | Fixed | `::before` removed; an `aria-hidden` "!" span is used instead. |
+| N7 | Fixed | `.sr-file:focus + .up` shows the ring. |
+| N8 | Fixed | A visible "· missing" in red in the side panel. |
+| N9 | Fixed | Source tags are `aria-hidden` with no `title`; the legend explains them. |
+| N10 | Fixed | The Property fieldset is now a `div`. |
+| N11 | Fixed | The live status gives only the count; the arrow-key instructions are in the static hint. |
+| N12 | Fixed | A 44 px hit area via `::after`. |
+
+### Plain language
+
+| Item | Status | Notes |
+|---|---|---|
+| P1 | Fixed | "District staff will check whether this applies to your project. You don't need to do anything now." plus "You answered 'Not sure' to: …". Row and question ids are in `data-rows` / `data-questions` and the manifest only. |
+| P2 | Fixed | The matrix is consistent (BP-ALL-024, BP-MFC-018): 75 cm DBH always, 20 cm DBH when a new residential or commercial building is going up, plus the other categories. The hint and the `tree-protection-20cm` warning now say both and how to measure (1.4 m above the ground). Not flagged; no open-question note was needed. |
+| P3 | Fixed | MECH: "Plumbing, drainage and hot water heating permit" everywhere; the District form name "Mechanical Permit Application" is kept and explained. Owner documents: "Registered Owner's Authorization Letter" used consistently; the Acknowledgement says it is a separate form. The rail step is "Review and download". |
+| P4 | Fixed | "Choose a permit and answer the project questions to see an estimate." until there are fee lines. |
+| P5 | Fixed | DEMO: "Cost of the demolition work ($)" with the suggested hint. |
+
+**Rewrites table.** Applied: hazmat checkbox; abatement next step;
+declaration and its two bullets (FOIPPA named in brackets); applicant role
+hint; code part hint (without thresholds: the matrix does not verify the
+Part 9 limits, so no numbers were added); occupancy label and hint;
+`envelope_nonprescriptive`; `radio_exempt_wood_frame` (conditions in the
+question, reason in the hint); 1:1 excavation; retaining-wall slope;
+wildfire covenant; top of bank; common egress; alternative solution; LCES;
+CP program; the climatic-data, works-and-services, heat-pump and
+change-of-use warnings; the contractor-list and demolition-capping next
+steps; "who will review it"; the manual-address callout; property card
+labels and the zone link text; download text; error messages (instructions:
+"Enter the construction value in dollars, for example 250000.",
+"Answer: <question>"); approvals hint. Where the plain label hides a
+District term the applicant will see on District documents (1:1 line,
+2H:1V, LCES, CP, "major occupancy classes", Schedule names), that term is
+kept in the hint.
+
+Not applied: the **fee label**. `FEE_ESTIMATE_LABEL` is the exact wording
+the matrix ("Fees" section) and contract §6 require wherever fees are shown,
+so it is unchanged. The **glossary** of terms was not added (not a
+should-fix); most terms already have a hint where they first appear.
