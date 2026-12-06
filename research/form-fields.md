@@ -145,3 +145,168 @@ Needed for pre-1990 renovation, addition and alteration projects; listed for TI 
 | Construction value | A22 | |
 | Pre-1990 flag and hazmat acknowledgement | A8, A34, D5 | |
 | Signatures and acceptances: application (applicant); S33 (every registered owner); S34 (owner or corporate officer); S35 (owner or authorized agent) | A26, B8–B10, C8, D6 | Different signers per form. The applicant's own signature does not satisfy S33 or S34. |
+
+---
+
+# Batch 2 forms (provided by Jac, 2026-12-06)
+
+Sections 7 onward cover the further District forms in `sources.md` S36 onward. Same conventions as above: Required/Optional is my judgement unless the form says so. Forms completed and sealed by a professional (letters of assurance, energy letters, load calculations) are listed briefly: the online form should usually take them as **uploads** and ask only the few data items that drive triggers or fees.
+
+## 7. Summary of Zoning Variances (S38)
+
+Trigger: BP-ALL-009 (`ans.variance in {bov, dvp}`).
+
+| # | Field | Status | Type | Notes |
+|---|---|---|---|---|
+| E1 | Owner's name | Required | text | Same as A12 owner; pre-fill |
+| E2 | Mailing address, postal code | Required | text | Pre-fill from owner block |
+| E3 | Email, residence phone | Required | email, phone | Pre-fill |
+| E4 | Zone | Required | text | Pre-fill `parcel.zone` |
+| E5 | Date | Required | date | Auto |
+| E6 | Subject property address | Required | text | GIS |
+| E7 | Project description | Required | long text | Example on form: "Proposed Dwelling does not meet the required front yard setback of 9.1m…" |
+| E8 | Variance lines (repeatable): regulation; variance for (structure, e.g. principal dwelling, shed, power pole); Zoning Bylaw requirement; proposed; variance; Zoning Bylaw section | Required (at least one line) | table | Pre-printed regulations: front yard, rear yard, minimum side yard, combined side yard setbacks (m); building/structure height (m); highest building face envelope (m); permitted HBF exemption (% of face); number of storeys; distance between principal and accessory buildings (m); accessory building height (m); site coverage (%); Other ×3. Compute variance = requirement − proposed. The form example also references a drawing sheet ("See Page A1.0"): add an optional "drawing reference" column. |
+
+## 8. Housing Forms (S36 new SFD/duplex/suite/coach house; S37 multi-family demolition)
+
+S03 (SFD/duplex demolition) and S04 (new MF) were covered in the matrix already; S36 and S37 complete the set.
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| F1 | Address; application date | S36, S37 | Required | text, date | Pre-fill |
+| F2 | Proposed new construction: Single Family (§A) / Duplex (§B) / Secondary Suite Only (§C) / Detached Secondary Suite Only (§C) | S36 | Required | one or more | Derive from `ans.building_type` and `ans.work` |
+| F3 | Bedroom count for each unit: studio, 1, 2, 3, 4+ — SFD: principal dwelling, secondary suite (or N/A), detached secondary suite (or N/A); duplex: principal dwelling 1 and 2, secondary suite 1 and 2 (or N/A); suite-only: secondary suite and/or detached secondary suite | S36 | Required | one of 5 per unit | One selector per dwelling unit |
+| F4 | Units to be demolished, by tenure (owned / market rental / non-market rental / below-market rental / below-market rental with on-site supports / co-op) × structure type (ground-oriented / apartment) × bedroom size (studio, 1, 2, 3, 4+); total | S37 | Required | integer grid + total | Same grid as S04 (new MF). Show the definitions printed on the form as help text. |
+| F5 | Consent: information may be made available to the public and provincial government for housing tracking (Housing Supply Act) | S36, S37 | Required | checkbox | |
+| F6 | Undertaking to update the form if revisions materially change it (send to housing@westvancouver.ca) | S36 (and S04) | Required | checkbox | Not on S37 |
+| F7 | Applicant role (Owner / Architect-Designer / Contractor / Agent) | S36 | Required | one of 4 | Same as A23 |
+| F8 | Applicant printed name; signature | S36, S37 | Required | text, signature | |
+
+## 9. Part 3 energy forms (S41 Design Intent Letter; S42 Design Verification Report)
+
+Completed and sealed by professionals; take as uploads (BP-MFC-034). Data items worth capturing in the online form, because they drive other rows:
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| G1 | Energy standard: NECB / ASHRAE 90.1 / Energy Step Code / Other | S42 §A | Required (Part 3 new) | one of 4 | Editions printed on the forms are stale (Q-EN-1) |
+| G2 | Energy Step pursued | S41 p.2, S42 §D | Required if Step Code | text/enum | Compare with the BP-SFD-016 targets |
+| G3 | Low Carbon Energy System: Yes / No | S41 p.2 | Required if Step Code | Y/N | Same as `ans.energy_lces` (BP-MFC-035) |
+| G4 | Compliance pathway (Table 10.2.3.3.A / 10.2.3.3.B / Sentence 10.2.3.3.(3) Passive House); design TEUI and TEDI (kWh/m²·yr) | S41 p.2, S42 §D | Required if Step Code | enum + numbers | |
+| G5 | Responsible Registered Professional of Record per NECB Part / ASHRAE Section, and "Design Intent Letter attached?" | S42 §B/§C/§D | Required | repeatable | One S41 letter per RP |
+| G6 | Coordinating Registered Professional name; signer name, date, phone, email, company and address; seal | S41, S42 | Required | text | |
+| G7 | Building Permit # | S41, S42 | Optional at application | text | Not known at application (Q-EN-1) |
+
+## 10. Demolition: Scope of Work (S45) and Recycling and Disposal Report (S44)
+
+S45 is part of the separate-demolition application (DEMO-007). S44 is filed **after** demolition (DEMO-012); the application form only needs to collect the contractor details it reuses.
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| H1 | Date; subject property address; project description | S45 | Required | date, text | Pre-fill |
+| H2 | Owner(s) or Owner's Agent: printed name, signature (two lines on paper) | S45 | Required | repeatable | Agent needs S33 |
+| H3 | Demolition contractor: printed name, signature | S45 | Required | text, signature | Same contractor as the S02 "Demolition Contractor" block |
+| H4 | Acknowledgements (6 items; see DEMO-007) | S45 | Required | checkbox(es) | One "I agree" per item or one for all |
+| H5 | Additional notes/comments | S45 | Optional ("if applicable") | long text | |
+| H6 | Building type demolished: single family / duplex / other (text) | S44 | Required | enum | Reuse S02 structure type |
+| H7 | Storeys demolished (1/2/3, excl. basement); total area (ft² or m²); construction type (concrete / wood frame / steel / other); foundation type (slab on grade / crawlspace / walkout / full basement) | S44 | Required | enums, number + unit | Could be asked at application to estimate debris |
+| H8 | Per material, quantity (kg) and licensed facility name or explanation: wood/plywood/OSB; cement/concrete; metals/wires; gypsum (no asbestos); windows; trees/brush; other (recycled); gypsum (asbestos); other (hazardous); garbage (landfill) | S44 | Required ("Fill out all fields … use N/A and provide an explanation") | table | Post-demolition |
+| H9 | Receipts attached | S44 | Required | upload | |
+| H10 | Demolition contractor: name, **business licence #**, address, postal code, phone, cell, email | S44 (and S02 without licence #) | Required | text | Add business licence # to the application's contractor block |
+| H11 | Property owner(s): name, address, postal, phone, cell, email | S44 | Required | text | Reuse |
+| H12 | Declarant name; Demolition Permit number; signature; date (solemn declaration) | S44 | Required | text, signature | Signer conflict Q-DEMO-1 |
+
+## 11. Electrical permit forms (S46 general, Aug 2024; S47/S48 load calculations; S49 filming/events; S50 annual operating)
+
+S46 supersedes S07. Fields marked "new" are not on S07.
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| J1 | Construction address; application date; owner's name; description of work | S46 | Required | text | Reuse BP data |
+| J2 | Building type: Single Family / Multi Family / **Commercial** (new) | S46 | Required | one of 3 | Derive from `ans.building_type` |
+| J3 | MyDistrict access code (4–6 digits) | S46 | Optional | PIN | Same as A21 |
+| J4 | Electrical contractor: name, address, postal, phone, cell, EC licence #, email; inspection-notice email if different | S46 | Required (not homeowner) | text | |
+| J5 | Contractor **Business Licence #** (new); inter-municipal licence: City of North Vancouver / District of North Vancouver (new) | S46 | Required (not homeowner) | text + optional enum | EL-002 |
+| J6 | FSR name, FSR registration #, FSR class | S46, S49, S50 | Required (S50: "in full") | text | |
+| J7 | Service / scope: main service (overhead/underground); temporary service (overhead/underground); heat pump / generator / AC unit / EV charger; low voltage | S46 | Required (at least one) | multi-select | Heat pump etc. → site plan (EL-004); EV charger → load calculation (EL-005) |
+| J8 | Electrical construction value ($, incl. material, fixtures, labour); "Is this an estimate only?" | S46 | Required | currency, Y/N | Default 4% of BP value; low voltage 0.25–0.50% (EL-006) |
+| J9 | Applicant name, signature; inspector's approval for homeowner permit (office) | S46 | Required | text, signature | |
+| J10 | Load calculation (SFD, S47): Electrical Permit #, Building Permit #, contractor, service type (overhead/underground), service amps/voltage/phase, primary dwelling area (m²) and loads (range, A/C, tankless or pool heater, EV charging, other), secondary suite area and loads, electric space heating, total watts, total amps | S47 | Required if EV charger | numbers | Calculable in the browser; upload the signed form |
+| J11 | Load calculation (row/townhouse, S48): as J10 plus number of meters with amps and phase; loads for the three largest units; service-conductor demand factors; house loads at 75%; voltage | S48 | Required if EV charger (townhouse) | numbers | |
+| J12 | Filming/events: production title or event; production company; on-site contact and cell; business licence; email; generator operator and cell; generator location(s) and dates; applicant name, job title, phone, signature; permit period (14 or 30 days on form) | S49 | Required | text, dates | Separate flow (EL-014) |
+| J13 | Annual operating permit: job address; owner name, phone, email, address; contractor block; FSR block; total kVA of site; brief job description; applicant name and signature | S50 | Required | text, number | Separate flow (EL-010) |
+
+## 12. Mechanical Permit Application Form (S51, Dec 2019)
+
+| # | Field | Status | Type | Notes |
+|---|---|---|---|---|
+| K1 | Construction address; application date; owner's name; description of work | Required | text | Reuse |
+| K2 | Contractor: name, address, postal, phone, cell, **TQ#**, email; inspection-report email if different | Required (not homeowner) | text | Add business licence # (MECH-005; not a field on S51) |
+| K3 | MyDistrict access code (4–6 digits) | Optional | PIN | |
+| K4 | Plumbing fixture counts: toilets, wash basins, bath tubs, showers, roof/deck drains, kitchen/bar sinks, dishwashers, clothes washers, laundry tubs, hot water tanks, backflow preventers, floor drains, pool/hot tub, sump/stand pipe, water service, lawn sprinkler, multifamily re-pipe (# of units) | Conditional: plumbing | integers | Drives the plumbing fee |
+| K5 | Plumbing (commercial): grease interceptors | Conditional | integer | Ties to `ans.grease_interceptor` (BP-MFC-039) |
+| K6 | Fire sprinkler: new heads; relocated heads; backflow preventers | Conditional: sprinkler | integers | > 20 new, or new + relocated → P.Eng + Schedule B (SPR-002) |
+| K7 | Radiant hot water heating: input (,000 BTU); documents boiler layout, heat loss calculation, Certificate of Design, Project Reference Sheet | Conditional | number + uploads | MECH-004 |
+| K8 | Geothermal: P.Eng Schedules B & C, insurance declaration; ocean system → Environmental Coordinator approval | Conditional | uploads | MECH-011; new `ans.geothermal` |
+| K9 | Drainage (SFD/duplex): tick drain tile, rain water leader, water service, sanitary sewer line, storm sewer line; # catch basins, manholes or sumps | Conditional: drainage | checkboxes + integer | |
+| K10 | Drainage (commercial/MF): metres of drain tile, water service, sanitary sewer, storm sewer; # catch basins or sumps; # rain water leaders | Conditional: drainage | numbers | |
+| K11 | Applicant name, signature; inspector's approval for homeowner permit (office) | Required | text, signature | |
+
+## 13. Land development questions from batch 2 (S55 soil/blasting bylaw; S16 TMP form; S54 drainage)
+
+S16 (TMP form, June 2025) was a source in batch 1 but its fields were not listed; they are added here because BP-SFD-022 makes the TMP part of almost every new-house application.
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| L1 | Will soil be removed or deposited outside what the BP drawings show, or deeper than 1.2 m, or with slopes steeper than 2H:1V, walls over 1.2 m, or fill on ground steeper than 15%? | S55 s.5.1 | Required for BP with site work | Y/N (+ max depth) | Yes → PRE-SOIL |
+| L2 | Is blasting or rock-breaking planned? None / blasting / rock-breaking; estimated rock volume (m³); purpose (house, garage, coach house, driveway/parking, utilities, pool, accessory, landscaping) | S55 s.5.2, 6.1–6.2 | Required for new construction | enum + number | → PRE-ROCK; compare with cap from `parcel.lot_area_m2` (400/600/800 m³) |
+| L3 | TMP project activity and address | S16 Part B | Required (TMP) | text | Pre-fill |
+| L4 | Contractor (company, address, cell, phone, email); alternate/site supervisor (company, cell, phone, email); owner (cell, phone, email) | S16 Part B | Required (TMP) | text | Reuse contacts |
+| L5 | Approximate construction start and end (month/year) | S16 Part B | Required (TMP) | month/year ×2 | |
+| L6 | Peak-period parking spaces needed; parking plan map (8.5×11) | S16 Part C.1 | Required (TMP) | integer + upload | |
+| L7 | Road/lane closure over 10 minutes needed? (No / Yes + reason) | S16 Part C.2 | Required (TMP) | Y/N + text | Yes → closure request 10 days ahead; Street Occupancy Permit (BP-ALL-018) |
+| L8 | Truck access route map (8.5×11) incl. marshalling | S16 Part C.3 | Required (TMP) | upload | |
+| L9 | Usual curbside collection day; how conflicts will be managed; copy of the recycling & garbage schedule | S16 Part C.4 | Required (TMP) | weekday + text + upload | |
+| L10 | Applicant name, signature, project role, date | S16 | Required (TMP) | text, signature | |
+| L11 | Storm drainage outlet: municipal storm sewer / ditch / stream / ocean (indirect) / dry well; gravity or pumped | S54 §5 | Required for new building | enum + Y/N | Dry well → MECH-013; pumped → BP-SFD-018 |
+| L12 | Geothermal system: none / ground-source / ocean-source | S51 | Conditional (MECH) | enum | → MECH-011 |
+
+## 14. CP Program Building Permit Application (S61, April 2021)
+
+Used instead of S32 when the owner elects the Certified Professional Program (BP-MFC-008). Fields that S32 does not have are marked **new**.
+
+| # | Field | Status | Type | Notes |
+|---|---|---|---|---|
+| M1 | Civic address; application date | Required | text, date | |
+| M2 | Proposed work: Commercial / Multi-Family / Institutional (**new**; S32 has only "Other") / Other; New Building(s) Part 3 only / Tenant Improvement / Other | Required | multi-select | |
+| M3 | Demolishing an existing building? | Required | Y/N | As S32 |
+| M4 | **Aware of any contaminated soils on the property?** | Required | Y/N | **new**; Q-CP-1; Site Disclosure Statement (BP-MFC-004) |
+| M5 | Within a Wildfire Hazard DPA? | Required | Y/N | Pre-fill `parcel.wildfire_dpa` (S01 asks this; S32 does not) |
+| M6 | BCBC occupancy classes A1–F3 | Required | multi-select | As S32 |
+| M7 | Construction value (subject to correction) | Required | currency | |
+| M8 | Description of work; business name on premises; business operation (if applicable) | Required / optional | text | |
+| M9 | **Certified Professional**: name, business name, address, postal, phone, email | Required | text | **new** |
+| M10 | Registered property owner(s): name, address, postal, phone, email | Required | repeatable | |
+| M11 | Authorized agent for owner (if applicable): name, business, address, postal, phone, email | Conditional | text | Needs S33 |
+| M12 | Contractor (site contact): name, business, address, postal, phone, email | Required | text | |
+| M13 | Applicant acknowledgement (information true; made with full knowledge and consent of all owners); applicant name, business, signature, email, phone | Required | checkbox, text, signature | Stronger wording than S32 |
+| M14 | Office use: zone, BP number, demolition permit, DP/DVP/LUC, Environment DP, Wildfire Hazard DP, received by | – | – | Not applicant fields; "Zone" could be pre-filled from GIS |
+
+## 15. Development Cost Charges – Calculations for BP Issuance (S66)
+
+| # | Field | Status | Type | Notes |
+|---|---|---|---|---|
+| N1 | Project name; site address; applicant; zoning; municipal area; date of application | Required | text | Pre-fill zoning from `parcel.zone` |
+| N2 | DWV DCC & GVS&DD: # townhouse units (4+ units, direct exterior entrance); # apartment units (4+, common lobby); m² non-residential floor area (excluding parking) | Required (new MF/commercial) | integers, m² | |
+| N3 | TransLink DCC: # townhouse units (3+); # apartment units (3+); m² retail/service; m² office; m² institutional; m² industrial | Required | integers, m² | Definitions in the Regional Transportation DCC Bylaw |
+| N4 | Demolition credits: m² non-residential to be demolished (with sealed RP letter); residential units to be demolished | Conditional | m², integer + upload | Cross-check with the MF demolition Housing Form (S37) |
+
+## 16. Alternative Solution forms (S64 application; S65 completion letter)
+
+| # | Field | Form | Status | Type | Notes |
+|---|---|---|---|---|---|
+| P1 | Date; BP number | S64, S65 | Required | date, text | BP number may not exist yet at application |
+| P2 | Project address; project name; legal description (lot, block, D/L, plan) | S64, S65 | Required | text | Pre-fill from title/GIS |
+| P3 | Alternative solution title and reference number; report date | S64, S65 | Required | text, date | One S64 per alternative solution (repeatable) |
+| P4 | Specific Building Code references | S64, S65 | Required | text | |
+| P5 | Author name, signature, professional seal (if applicable), company, address, phone, email | S64, S65 | Required | text, signature | |
+| P6 | Report (4 copies on paper) with contents (a)–(g) | S63 | Required | upload | BP-ALL-015 |
