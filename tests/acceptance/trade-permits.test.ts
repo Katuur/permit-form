@@ -64,17 +64,22 @@ describe('Electrical permit (EL)', () => {
     expectEv(P, { ...COM_NEW3, work: 'addition' }, noNext('annual-electrical-permit'), silent('EL-010'));
   });
 
-  it('[+EL-011] EL in a 1989 building: hazmat survey (EL), Q-HAZ-2', () =>
-    expectEv(P1989, el(), hasDoc('hazmat-survey', { when: 'beforeIssuance', permit: 'EL', flag: { q: ['Q-HAZ-2'], unsure: [] }, rows: ['EL-011'] })));
-  it('[+EL-011] MECH and SPR in a 1989 building: survey belongs to that permit', () => {
-    expectEv(P1989, mech(), hasDoc('hazmat-survey', { permit: 'MECH', rows: ['EL-011'] }));
-    expectEv(P1989, spr(), hasDoc('hazmat-survey', { permit: 'SPR', rows: ['EL-011'] }));
+  // Matrix EL-011 trigger: "builtPre1990 and renovation work" (CONTRACT-ISSUES.md, Resolution #1), so the
+  // trade-permit tests below say the work is a renovation.
+  const reno: Answers = { work: 'alteration_interior' };
+  it('[+EL-011] EL renovation in a 1989 building: hazmat survey (EL), Q-HAZ-2', () =>
+    expectEv(P1989, el(reno), hasDoc('hazmat-survey', { when: 'beforeIssuance', permit: 'EL', flag: { q: ['Q-HAZ-2'], unsure: [] }, rows: ['EL-011'] })));
+  it('[+EL-011] MECH and SPR renovation in a 1989 building: survey belongs to that permit', () => {
+    expectEv(P1989, mech(reno), hasDoc('hazmat-survey', { permit: 'MECH', rows: ['EL-011'] }));
+    expectEv(P1989, spr(reno), hasDoc('hazmat-survey', { permit: 'SPR', rows: ['EL-011'] }));
   });
   it('[+EL-011] year unknown: built_pre_1990 asked; "unknown" flags', () => {
     expectEv(parcel({ year_built: null }), el(), asks('built_pre_1990', { rows: ['EL-011'] }));
-    expectEv(parcel({ year_built: null }), el({ built_pre_1990: 'unknown' }), hasDoc('hazmat-survey', { flag: { unsure: ['built_pre_1990'], q: ['Q-HAZ-2'] } }));
+    expectEv(parcel({ year_built: null }), el({ ...reno, built_pre_1990: 'unknown' }), hasDoc('hazmat-survey', { flag: { unsure: ['built_pre_1990'], q: ['Q-HAZ-2'] } }));
   });
-  it('[-EL-011] EL in a 1990 building', () => expectEv(P1990, el(), noDoc('hazmat-survey'), silent('EL-011')));
+  it('[-EL-011] EL renovation in a 1990 building', () => expectEv(P1990, el(reno), noDoc('hazmat-survey'), silent('EL-011')));
+  it('[-EL-011] EL in a 1989 building, not renovation work (e.g. EV charger, work not given): no survey; work asked', () =>
+    expectEv(P1989, el({ ev_charger: 'yes' }), noDoc('hazmat-survey'), silent('EL-011'), asks('work', { rows: ['EL-011'] })));
 
   it('[+EL-013] heat pump only, wildfire DPA lot: DP exemption warning (Q-DP-3)', () =>
     expectEv(PWILDFIRE, el({ heat_pump_generator_ac_ev: 'yes', is_heat_pump_only: 'yes' }),

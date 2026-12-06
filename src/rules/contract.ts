@@ -1,8 +1,8 @@
 /**
  * RULES CONTRACT for the District of West Vancouver building and trade permit form.
  *
- * Types and function signatures only. The functions throw "not implemented";
- * they are implemented in a later step against this contract. The behaviour
+ * Types and function signatures. The functions delegate to the rule modules in
+ * this folder (one module per permit area; see evaluate.ts). The behaviour
  * of every function is specified in docs/RULES-CONTRACT.md, which maps every
  * row of research/requirements-matrix.md to the output it produces. Where this
  * file and the document disagree, the document wins and this file is a bug.
@@ -12,6 +12,11 @@
  * `answers.work`), so triggers in the matrix read directly against these types.
  * Fields the matrix does not name are marked "(engineer-added)".
  */
+
+import { evaluateRules } from './evaluate';
+import { buildApplicationPackage } from './package';
+import { completeness, pdfSignature, validateUploadFile } from './upload';
+
 
 // =====================================================================
 // Shared scalars
@@ -596,7 +601,6 @@ export const PREREQUISITE_IDS = [
   'PRE-BOV',
   'PRE-TREE',
   'PRE-SOIL',
-  'PRE-ROCK',
   'PRE-UL',
 ] as const;
 export type PrerequisiteId = (typeof PREREQUISITE_IDS)[number];
@@ -747,6 +751,7 @@ export const WARNING_IDS = [
   'heat-pump-dp-exemption',
   'ventilation-checklist',
   'rock-removal-limits',
+  'rock-volume-cap',
   'soil-minor-works',
 ] as const;
 export type WarningId = (typeof WARNING_IDS)[number];
@@ -787,6 +792,7 @@ export const NEXT_STEP_IDS = [
   'annual-electrical-permit',
   'standpipes-during-construction',
   'sprinkler-certificates',
+  'rock-removal-permit',
 ] as const;
 export type NextStepId = (typeof NEXT_STEP_IDS)[number];
 
@@ -817,16 +823,8 @@ export interface Evaluation {
   };
 }
 
-/** Exact fee-estimate label (matrix §Fees). */
-export const FEE_ESTIMATE_LABEL =
-  'Estimate only, based on Fees and Charges Bylaw 5383 (2026 schedule); final fees set by District staff.';
-export const FEE_SCHEDULE = 'Fees and Charges Bylaw 5383 (2026 schedule)';
-export const DISCLAIMER =
-  'Test build – not an official District of West Vancouver service. Nothing has been submitted.';
-
-const notImplemented = (name: string): never => {
-  throw new Error(`${name}: not implemented`);
-};
+/** Exact fee-estimate label (matrix §Fees), FEE_SCHEDULE and DISCLAIMER live in ./constants. */
+export { FEE_ESTIMATE_LABEL, FEE_SCHEDULE, DISCLAIMER } from './constants';
 
 /**
  * Evaluate which permits, documents, prerequisite approvals, routing,
@@ -838,8 +836,8 @@ const notImplemented = (name: string): never => {
  * not depend on it. Each `id` appears at most once per array, except FeeItem
  * F-DR-5 (one per utility service, distinguished by `index`).
  */
-export function evaluate(_parcel: Parcel | null, _answers: Answers): Evaluation {
-  return notImplemented('evaluate');
+export function evaluate(parcel: Parcel | null, answers: Answers): Evaluation {
+  return evaluateRules(parcel, answers);
 }
 
 // =====================================================================
@@ -865,27 +863,21 @@ export interface UploadValidation {
   errors: UploadError[];
 }
 
-/** Maximum size of one uploaded file: 25 MiB. */
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-/** Maximum total size of all uploads in one package: 250 MiB. */
-export const MAX_PACKAGE_BYTES = 250 * 1024 * 1024;
-/** Maximum file-name length in characters. */
-export const MAX_FILE_NAME_LENGTH = 150;
-/** Maximum files per document requirement. */
-export const MAX_FILES_PER_REQUIREMENT = 10;
+/** Limits: 25 MiB per file, 250 MiB per package, 150-character names, 10 files per requirement (values in ./constants). */
+export { MAX_UPLOAD_BYTES, MAX_PACKAGE_BYTES, MAX_FILE_NAME_LENGTH, MAX_FILES_PER_REQUIREMENT } from './constants';
 
 /**
  * Check one file for a document requirement. `file` null/undefined → 'no-file'.
  * Errors are reported in the order: no-file, bad-name, not-pdf, empty, too-large
  * (all that apply, not just the first). ok === (errors.length === 0).
  */
-export function validateUpload(_file: FileLike | null | undefined, _requirementId: DocumentId): UploadValidation {
-  return notImplemented('validateUpload');
+export function validateUpload(file: FileLike | null | undefined, requirementId: DocumentId): UploadValidation {
+  return validateUploadFile(file, requirementId);
 }
 
 /** True when the first bytes are the PDF signature "%PDF-" (optionally after a UTF-8 BOM or up to 1024 bytes of junk, as PDF readers allow). */
-export function hasPdfSignature(_head: Uint8Array): boolean {
-  return notImplemented('hasPdfSignature');
+export function hasPdfSignature(head: Uint8Array): boolean {
+  return pdfSignature(head);
 }
 
 /** An uploaded file held in memory for packaging. */
@@ -909,8 +901,8 @@ export interface CompletenessResult {
 }
 
 /** Presence check: every 'application' document has at least one valid upload. */
-export function checkCompleteness(_evaluation: Evaluation, _uploads: UploadedFile[]): CompletenessResult {
-  return notImplemented('checkCompleteness');
+export function checkCompleteness(evaluation: Evaluation, uploads: UploadedFile[]): CompletenessResult {
+  return completeness(evaluation, uploads);
 }
 
 // =====================================================================
@@ -979,8 +971,8 @@ export type PackageResult =
  * options.allowIncomplete; invalid uploads are never included (allowIncomplete
  * skips them and records them as missing).
  */
-export async function buildPackage(_state: PackageState, _options?: PackageOptions): Promise<PackageResult> {
-  return notImplemented('buildPackage');
+export async function buildPackage(state: PackageState, options?: PackageOptions): Promise<PackageResult> {
+  return buildApplicationPackage(state, options);
 }
 
 // =====================================================================

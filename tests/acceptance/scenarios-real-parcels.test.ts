@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Answers, Evaluation } from '../../src/rules/contract';
 import {
-  docIds, expectEv, hasDoc, hasFee, hasNext, hasPre, hasWarn, noDoc, noFee, noPre, notAsks, asks, realParcel,
+  docIds, expectEv, hasDoc, hasFee, hasNext, hasPre, hasWarn, noDoc, noFee, noPre, noWarn, notAsks, asks, realParcel,
 } from './helpers';
 
 const permitSet = (e: Evaluation) => e.permits.map((p) => `${p.id}:${p.role}`).sort();
@@ -94,7 +94,10 @@ describe('Scenario 3 — heritage-registered house, 1252 14th Street (row 246, R
       noFee('F-BP-1'), noFee('F-BP-2'));
     expect(permitSet(e)).toEqual(['DEMO:primary']);
     expect(preSet(e)).toEqual(['PRE-HER-REG']);
-    // feeSummary.application not asserted: whether F-LD-1:ESC applies to a separate DEMO is open (CONTRACT-ISSUES.md #3).
+    // Matrix F-LD-1: land development review fees are "collected at BP application", so a separate DEMO has no
+    // ESC review fee (CONTRACT-ISSUES.md, Resolution #3): application fees are F-DEMO-2 + F-MISC-5 only.
+    expect(e.fees.map((f) => f.id)).not.toContain('F-LD-1:ESC');
+    expect(e.feeSummary.application).toBeCloseTo(2_015 + 96, 2);
     expect(e.feeSummary.deposits).toBeCloseTo(25_000, 2);
   });
 });
@@ -299,15 +302,21 @@ describe('Boundary pairs on real parcels', () => {
     expectEv(realParcel(23, '1133 11th Street'), { permit: 'BP', building_type: 'sfd', work: 'alteration_interior', construction_value: 50_000 }, hasDoc('hazmat-survey')));
   it('[-BP-ALL-019] [-BP-ALT-003] built 1990: 1060 16th Street (row 437)', () =>
     expectEv(realParcel(437, '1060 16th Street'), { permit: 'BP', building_type: 'sfd', work: 'alteration_interior', construction_value: 50_000 }, noDoc('hazmat-survey')));
-  it('[+PRE-ROCK] 885 m² cap is not coded: 884 m² (row 727) and 885 m² (row 13626) give the same rock outputs (see CONTRACT-ISSUES.md)', () => {
+  // Matrix PRE-ROCK notes (Bylaw 5130 s.6.1.1): 400 m³ on lots < 885 m², 600 m³ on lots ≥ 885 m². The caps are
+  // now coded as warning rock-volume-cap (CONTRACT-ISSUES.md, Resolution #4), so 420 m³ is over the cap at 884 m² only.
+  it('[+PRE-ROCK] 885 m² cap: 420 m³ is over the cap on 884 m² (row 727) but not on 885 m² (row 13626)', () => {
     const a: Answers = { permit: 'BP', building_type: 'sfd', work: 'pool_new', construction_value: 100_000, rock_removal: 'blasting', rock_volume_m3: 420 };
     const small = realParcel(727, '1488 20th Street');
     const large = realParcel(13626, '1305 Lawson Avenue');
     expect(small.lot_area_m2).toBe(884);
     expect(large.lot_area_m2).toBe(885);
-    const e1 = expectEv(small, a, hasPre('PRE-ROCK'), hasWarn('rock-removal-limits'));
-    const e2 = expectEv(large, a, hasPre('PRE-ROCK'), hasWarn('rock-removal-limits'));
+    const e1 = expectEv(small, a, hasNext('rock-removal-permit'), hasWarn('rock-removal-limits'),
+      hasWarn('rock-volume-cap', { severity: 'warning', flag: { q: ['Q-SOIL-1'], unsure: [] }, rows: ['PRE-ROCK'] }));
+    const e2 = expectEv(large, a, hasNext('rock-removal-permit'), hasWarn('rock-removal-limits'), noWarn('rock-volume-cap'));
     const ids = (e: Evaluation) => [...e.prerequisites.map((x) => x.id), ...e.warnings.map((x) => x.id), ...e.fees.map((x) => x.id)].sort();
-    expect(ids(e1)).toEqual(ids(e2));
+    expect(ids(e1).filter((x) => x !== 'rock-volume-cap')).toEqual(ids(e2));
+    // 600 m³ is the cap on the larger lot; 601 m³ is over it.
+    expectEv(large, { ...a, rock_volume_m3: 600 }, noWarn('rock-volume-cap'));
+    expectEv(large, { ...a, rock_volume_m3: 601 }, hasWarn('rock-volume-cap'));
   });
 });

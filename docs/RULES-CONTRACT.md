@@ -1,8 +1,12 @@
 # Rules contract
 
-Status: **contract only** (step 1). `src/rules/contract.ts` holds the types and
-function signatures; every function except the small helpers throws
-`not implemented`. This document says exactly what each function must return.
+Status: **implemented** (step 2). `src/rules/contract.ts` holds the types and
+function signatures; the rules are in one module per permit area under
+`src/rules/` (`common`, `sfd`, `small-works`, `demolition`, `mfc-ti`, `trades`,
+`prerequisites`, `rp`, `fees`, `questions`), each emit naming its matrix row.
+This document says exactly what each function must return. §16 records the
+changes made when the acceptance-test issues were resolved
+(`tests/acceptance/CONTRACT-ISSUES.md`).
 A test writer writes tests from this document and `contract.ts` alone, without
 the implementation. Where `contract.ts` and this document disagree, this
 document wins and the code is a bug.
@@ -210,7 +214,7 @@ unknown parcel value it is always flagged (the Q id is given in §13).
 | `DEMO` | `isBP && demolition` | DEMO-001, BP-SFD-031 | permits_inspections |
 | `EL` | `SOLAR && A.solar_type in {pv, both}` | BP-SOL-002 | permits_inspections |
 | `MECH` | `POOL` (BP-POOL-004); `SOLAR && yes(solar_hot_water) && yes(solar_plumbing_altered)` (BP-SOL-003); `isBP && A.work == new && A.building_type != accessory` (MECH-007); `isBP && yes(drainage_work)` (MECH-007); `isBP && yes(lawn_sprinkler_backflow)` (MECH-010) | BP-POOL-004, BP-SOL-003, MECH-007, MECH-010 | permits_inspections |
-| `SPR` | `isBP && A.work == new && A.building_type in {sfd, duplex, coach_house, multi_family, commercial, institutional, industrial}` (coach_house flagged Q-FIRE-1) | BP-SFD-029, SPR-001 | fire |
+| `SPR` | `isBP && A.work == new && A.building_type in {sfd, duplex, coach_house, multi_family, commercial, institutional, industrial}` (coach_house flagged Q-FIRE-1) | SPR-001 always; BP-SFD-029 as well when `SFDTYPE` (both contributions carry Q-FIRE-1 for a coach house) | fire |
 | `STREET_OCC` | `isBP && yes(street_occupancy)` | BP-ALL-018 | land_development |
 
   A related item is not emitted for the permit that is already primary (the
@@ -328,8 +332,8 @@ otherwise. Department is fixed per id.
 | `mechanical-letter-of-assurance` | Letter of assurance (Part 3) | application | MECH (SPR when isSPR) | permits_inspections | MECH-003 |
 | `hydronic-design` | Boiler layout, heat loss calc, Certificate of Design, Project Reference Sheet | application | MECH | permits_inspections | MECH-004 |
 | `homeowner-competency` | Homeowner proof of competency | application | MECH | permits_inspections | MECH-006 |
-| `geothermal-schedules` | Geothermal P.Eng Schedules B and C + insurance | application | MECH | permits_inspections | MECH-011 |
-| `ocean-geothermal-approval` | Environmental Coordinator approval (ocean geothermal) | application | MECH | environment | MECH-011 |
+| `geothermal-schedules` | Geothermal P.Eng Schedules B and C + insurance | application | MECH (BP when the project has no MECH permit item) | permits_inspections | MECH-011 |
+| `ocean-geothermal-approval` | Environmental Coordinator approval (ocean geothermal) | application | MECH (BP when the project has no MECH permit item) | environment | MECH-011 |
 | `dry-well-design` | Dry well approval and engineered design | application | BP (MECH when isMECH) | land_development | MECH-013 |
 | `sprinkler-drawings` | Sprinkler drawings | application | SPR | fire | SPR-003 |
 
@@ -405,7 +409,6 @@ PRE-HER-LC, PRE-UL).
 | `PRE-BOV` | `isBP && variance == bov` | beforeIssuance | BP | planning | flagged (medium; no Q) |
 | `PRE-TREE` | `(isBP \|\| isDEMO) && yes(protected_trees_to_cut)` **and neither PRE-ENV nor PRE-FS is emitted** (inside a WPA/FPA the EDP/FDP is the tree permit; then `BP-ALL-024` is appended to PRE-ENV/PRE-FS as a context row) | beforeWork | none | environment | – (rows PRE-TREE, BP-ALL-024) |
 | `PRE-SOIL` | `isBP && yes(soil_removal_or_deposit) && !exempt(soil_shown_on_bp_drawings) && !(A.soil_max_depth_m <= 1.2)` | beforeWork | none | planning | `soil_max_depth_m` absent: flagged, in unsureAnswers. `soil_shown_on_bp_drawings` not 'yes'/'no': flagged per §2.2. |
-| `PRE-ROCK` | `isBP && A.rock_removal in {blasting, rock_breaking}` | beforeWork | none | planning | – |
 | `PRE-UL` | `isBP && P?.dpa_codes ∩ {UL8, UL9, CV1, CV2, CV3, CV4, NE5} ≠ ∅` (never fires while `dpa_codes` is null) | beforeIssuance | BP | planning | – |
 
 `FC_CODES` = `BF-B4, BF-B5, BF-B7, BF-B8, BF-B9, BF-B10, BF-B12, BF-B13,
@@ -415,7 +418,11 @@ codes; the matrix names the areas but gives no code).
 
 Not coded from the PRE rows: subdivision and land-alteration-only branches of
 PRE-WF, PRE-FS (item 1), PRE-HER-LC and PRE-UL/NE6 (the form does not handle
-subdivisions); PRE-NEST becomes a warning (§8).
+subdivisions); PRE-NEST becomes a warning (§8). **PRE-ROCK is not a
+prerequisite**: the matrix says the Blasting / Rock-breaking Permit needs an
+issued BP and is shown as a next step, so it becomes next step
+`rock-removal-permit` (§9), with fee `F-PRE-ROCK` (§6.4), deposit `F-DEP-9`
+(§6.2) and warnings `rock-removal-limits` and `rock-volume-cap` (§8).
 
 ---
 
@@ -435,6 +442,9 @@ every input used (null when missing).
 
 Every fee line's `rowIds` starts with its matrix fee row (`F-LD-1:*` lines →
 `F-LD-1`, `F-PRE-x` → `PRE-x`) followed by the requirement rows listed below.
+The fee row is the line's only **contribution** and carries the flag in the
+line's "Staff" cell; the requirement rows that follow are **context** rows
+(§2.3) and never change the line's flags.
 
 ### 6.1 Building permit
 
@@ -459,10 +469,10 @@ F(300,000) = 4,451.50; F(1,000,000) = 13,339.00.
 | `F-BP-R2` | `isBP && A.building_type == multi_family && A.work == repair && yes(water_penetration_repair)` | −0.9 × F(V) | reduction / issuance | F-BP-R2 | Q-FEE-3 |
 | `F-BP-R3` | `isBP` and at least one `rp:*` document, and not `A.energy_path == passive_house` | null; reason "Applies only if a Registered Professional certifies Code compliance; not deducted in this estimate"; `inputs.rate = 0.05`, `inputs.max` = 10,000 if `cp-application` is emitted, else 500 if `codePart == 3`, else 250 | reduction / issuance | F-BP-R3, BP-MFC-016 (when codePart 3), BP-MFC-008 (when CP) | Q-FEE-2 |
 | `F-BP-R4` | `isBP && A.energy_path == passive_house` | null; reason "Requires a Passive House certifier's design-stage letter"; `inputs.rate = 0.10` | reduction / issuance | F-BP-R4, BP-SFD-015 | – |
-| `F-LD-1:TMP` | `tmp` document emitted | majorProject ? 1,130 : 565 | fee / application | F-LD-1, BP-SFD-022 | Q-FEE-6 |
-| `F-LD-1:ESC` | `esc-plan` emitted | majorProject ? 1,130 : 565 | fee / application | F-LD-1, BP-SFD-021 | Q-FEE-6, Q-FEE-7 |
-| `F-LD-1:SWMP` | `swmp` emitted | A.building_type in {sfd, duplex} ? 565 : 1,130 | fee / application | F-LD-1, BP-SFD-017 | – |
-| `F-LD-1:WS` | `works-services-agreement` emitted | null; reason "Depends on the utility security amount" | fee / application | F-LD-1, BP-MFC-045 | flagged (no Q) |
+| `F-LD-1:TMP` | `isBP` and `tmp` document emitted | majorProject ? 1,130 : 565 | fee / application | F-LD-1, BP-SFD-022 | Q-FEE-6 |
+| `F-LD-1:ESC` | `isBP` and `esc-plan` emitted (not on a separate DEMO: F-LD-1 is collected at BP application) | majorProject ? 1,130 : 565 | fee / application | F-LD-1, BP-SFD-021 | Q-FEE-6, Q-FEE-7 |
+| `F-LD-1:SWMP` | `isBP` and `swmp` emitted | A.building_type in {sfd, duplex} ? 565 : 1,130 | fee / application | F-LD-1, BP-SFD-017 | – |
+| `F-LD-1:WS` | `isBP` and `works-services-agreement` emitted | null; reason "Depends on the utility security amount" | fee / application | F-LD-1, BP-MFC-045 | flagged (no Q) |
 | `F-MISC-1` | `alternative-solution` emitted | 585 | fee / application | F-MISC-1, BP-ALL-015 | – |
 | `F-MISC-5` | `A.permit` is set | 96 | fee / application | F-MISC-5 | Q-FEE-8 |
 | `F-FIRE` | `isBP && MFC && A.work != demolition_only` | max(150, 0.0011 × V) | fee / issuance | F-FIRE, BP-MFC-013 | – |
@@ -494,7 +504,7 @@ Other deposits:
 | `F-DEP-5` | `separateDemo` | 25,000 | F-DEP-5, DEMO-008, BP-ALL-017 | – |
 | `F-DEP-6` | `landscape-estimate` emitted | null; reason "Equal to the landscape cost estimate" | F-DEP-6, BP-SFD-027 | as BP-SFD-027 |
 | `F-DEP-7` | `PRE-TREE` emitted | min(10,000, 1,000 × n), n = `A.protected_trees_count`; null if absent | F-DEP-7, PRE-TREE | – |
-| `F-DEP-9` | `PRE-SOIL` or `PRE-ROCK` emitted (one line) | 10,000 | F-DEP-9 + those PRE ids | – |
+| `F-DEP-9` | `PRE-SOIL` or next step `rock-removal-permit` emitted (one line) | 10,000 | F-DEP-9 + PRE-SOIL / PRE-ROCK | – |
 | `F-DEP-10` | `isBP && yes(driveway_change)` | 5,000 | F-DEP-10 | flagged (no matrix requirement row; no Q) |
 
 ### 6.3 Demolition, electrical, plumbing, sprinkler (payable `application`)
@@ -529,7 +539,9 @@ EL/MECH/SPR permit is listed in `permits` without fee lines).
 
 ### 6.4 Prerequisite fees (kind `fee`, payable `separatePermit`)
 
-One line per emitted prerequisite with status `required` (none when `obtained`):
+One line per emitted prerequisite with status `required` (none when `obtained`),
+plus `F-PRE-ROCK` whenever next step `rock-removal-permit` is emitted (rows
+`PRE-ROCK`):
 
 | Line | Amount | Staff |
 |---|---|---|
@@ -540,7 +552,7 @@ One line per emitted prerequisite with status `required` (none when `obtained`):
 | `F-PRE-CH` | 3,025 | – |
 | `F-PRE-DUP` | 4,460 | – |
 | `F-PRE-FC` | `A.work == new`: 8,815 if `A.building_type` is commercial/institutional/industrial or `new_dwelling_units ≤ 3` (or absent), 14,095 if 4–20, 23,215 if ≥ 21; other work: 3,845 | other work: flagged |
-| `F-PRE-HER-LC` | 4,690 if `A.work == new` (flagged Q-HER-2), else 1,280 | – |
+| `F-PRE-HER-LC` | 4,690 if `A.work == new`, else 1,280 | new: Q-HER-2 only (no flag inherited from PRE-HER-LC); other work: – |
 | `F-PRE-DVP` | 5,640 | flagged (a minor DVP is 2,255; no Q) |
 | `F-PRE-BOV` | 880 | – |
 | `F-PRE-TREE` | 330 + 120 × (n − 1), n = `protected_trees_count` (default 1, then `protected_trees_count` in unsureAnswers and flagged) | – |
@@ -584,7 +596,7 @@ Inspections", planning "Planning", land_development "Land Development
 | `energy-target` | info | `isBP && A.work == new` | BP-SFD-016; BP-CH-004 if CH | – |
 | `coach-house-limits` | info (warning when `A.storeys > 2`) | `CH` | BP-CH-003 | Q-CH-1 when `P?.zone` starts with `RD` |
 | `suite-limits` | info | `SS` | BP-SS-003 | – |
-| `accessory-no-permit` | stop | `isBP && (A.building_type == accessory \|\| A.work == accessory_structure) && A.accessory_floor_area_m2 < 10` | BP-ACC-001 | – |
+| `accessory-no-permit` | stop | `isBP && (A.building_type == accessory \|\| A.work == accessory_structure) && A.accessory_floor_area_m2 < 10` (the `accessory_structure` term is the same S05 s.4.3(b) exemption for an accessory building entered as work on a house lot) | BP-ACC-001 | – |
 | `retaining-wall-no-permit` | stop | `RW && A.retaining_wall_exposed_height_m <= 1.2 && no(retaining_wall_steep_or_tiered)` | BP-RW-001 | – |
 | `pool-fence` | info | `POOL` | BP-POOL-003 | – |
 | `pool-decommission` | warning | `isBP && A.work == pool_decommission` | BP-POOL-008 | Q-POOL-1 |
@@ -599,7 +611,8 @@ Inspections", planning "Planning", land_development "Land Development
 | `homeowner-electrical` | info | `isEL && homeowner` | EL-007 | – |
 | `heat-pump-dp-exemption` | warning | `(isEL \|\| isBP) && yes(is_heat_pump_only) && (wildfireDpa \|\| foreshoreDpa \|\| (P?.dpa_codes?.length ?? 0) > 0)` | EL-013 | Q-DP-3 |
 | `ventilation-checklist` | info | `isBP && A.work == new && codePart == 9 && dwellingType` | MECH-012 | Q-MECH-3 |
-| `rock-removal-limits` | info | `PRE-ROCK` emitted && `P?.zone` matches `^R[SD]` && `A.work not in {new, garage_carport}` | PRE-ROCK | – |
+| `rock-removal-limits` | info | next step `rock-removal-permit` emitted && `P?.zone` matches `^R[SD]` && `A.work not in {new, garage_carport}` | PRE-ROCK | – |
+| `rock-volume-cap` | warning | next step `rock-removal-permit` emitted && `P?.zone` matches `^R[SD]` && `P.lot_area_m2` known && `A.rock_volume_m3 > cap`, cap = 400 m³ when `lot_area_m2 < 885`, else 600 m³ (Bylaw 5130 s.6.1.1; the 800 m³ cap for lots consolidated after 2021 is not knowable from the data, so the stricter cap is used) | PRE-ROCK | Q-SOIL-1 |
 | `soil-minor-works` | info | `isBP && yes(soil_removal_or_deposit) && A.soil_max_depth_m <= 1.2 && !exempt(soil_shown_on_bp_drawings)` | PRE-SOIL | flagged (other minor-works conditions; no Q) |
 
 ---
@@ -635,6 +648,7 @@ Inspections", planning "Planning", land_development "Land Development
 | `annual-electrical-permit` | beforeOccupancy | `(isBP \|\| isEL) && MFC && A.work == new` | EL-010 | – |
 | `standpipes-during-construction` | duringConstruction | `(isBP \|\| isSPR) && MFC && A.work == new && codePart == 3` | SPR-004 | flagged (medium) |
 | `sprinkler-certificates` | beforeOccupancy | `(isBP \|\| isSPR) && MFC && codePart == 3 && (isSPR \|\| A.work == new)` | SPR-005 | – |
+| `rock-removal-permit` | afterIssuance | `isBP && A.rock_removal in {blasting, rock_breaking}` (Blasting / Rock-breaking Permit, Bylaw 5130; needs an issued BP) | PRE-ROCK | – |
 
 ---
 
@@ -645,17 +659,22 @@ answers and parcel, whether answered or not (`answered` = `A[field] !==
 undefined`; for arrays, defined even if empty). The always-asked core fields
 `permit`, `applicant_role`, `applicant`, `owners`, `description` are never in
 `questions`. A field appears at most once; `rowIds` is the union of the rows of
-the conditions that hold.
+the conditions that hold. Where one condition lists rows for several permits
+(`building_type`, `contractor`, `contractor_business_licence`,
+`homeowner_doing_own_work`, `creek_on_site`, `grinder_pump`, `built_pre_1990`,
+`suite_rented`), only the rows that apply to `A.permit` (and the branch that
+holds) are cited.
 
 | field | Ask when | Rows |
 |---|---|---|
 | `building_type` | `A.permit in {BP, EL, MECH, SPR}` | BP-ALL-001, EL-001, MECH-002 |
 | `work` | `isBP` | BP-ALL-001 |
+| `work` | `(isEL \|\| isMECH \|\| isSPR) && (pre1990 \|\| (year unknown && built_pre_1990 unanswered))` | EL-011 |
 | `construction_value` | `isBP \|\| isDEMO` | BP-ALL-005, F-BP-1 |
 | `code_part` | `isBP && MFC` | BP-ALL-010 |
 | `occupancy_classes` | `MFC_FORM` | BP-MFC-001 |
 | `business_name`, `operation_type` | `isBP && (A.building_type in {commercial, institutional, industrial} \|\| TI)` | BP-MFC-001 |
-| `built_pre_1990` | `(P == null \|\| P.year_built == null) && ((isBP && A.work in RENO) \|\| demolition \|\| isEL \|\| isMECH \|\| isSPR)` | BP-ALL-019, DEMO-011, EL-011 |
+| `built_pre_1990` | `(P == null \|\| P.year_built == null) && ((isBP && A.work in RENO) \|\| demolition \|\| ((isEL \|\| isMECH \|\| isSPR) && (A.work absent \|\| A.work in RENO)))` | BP-ALL-019, DEMO-011, EL-011 |
 | `hazmat_acknowledged` | `MFC_FORM && pre1990 && A.work in RENO` | BP-ALL-019 |
 | `demolish_existing` | `isBP && A.work == new` | DEMO-001 |
 | `demolition_structure` | `demolition` | DEMO-001, DEMO-003, DEMO-016 |
@@ -766,7 +785,9 @@ signature lies wholly inside the first 1,024 bytes). Empty input → false.
 
 - An upload is **valid** when `validateUpload(upload, upload.requirementId).ok`
   and `hasPdfSignature(upload.bytes)`. A failed signature adds a `not-pdf`
-  error to that file's `invalid` entry (after any `validateUpload` errors).
+  error to that file's `invalid` entry (after any `validateUpload` errors),
+  unless `validateUpload` already reported `not-pdf`: a file has at most one
+  `not-pdf` error.
 - `missing` = documents with `when === 'application'` that have no valid upload.
 - `unexpected` = uploads whose `requirementId` matches no emitted document id.
 - `tooLarge` = sum of `size` of all uploads > `MAX_PACKAGE_BYTES`.
@@ -1013,7 +1034,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | BP-MFC-016 | fee:`F-BP-R3` (row, when codePart 3) | §6.1 | Q-FEE-2 |
 | BP-MFC-017 | next:`planning-acceptance-before-final` | §9 | – |
 | BP-MFC-018 | warn:`tree-protection-20cm` | §8 | – |
-| BP-MFC-019 | doc:`strata-approval-letter` | `isBP && P != null && P.is_strata_unit && A.work != demolition_only` | Q-MFC-5 (always; medium) |
+| BP-MFC-019 | doc:`strata-approval-letter` | `isBP && P != null && P.is_strata_unit && A.work in {tenant_improvement, alteration_interior}` (matrix trigger; any building type) | Q-MFC-5 (always; medium) |
 | BP-MFC-020 | doc:`awning-encroachment` | `isBP && A.building_type == commercial && yes(awning_over_public_property)` | – |
 | BP-MFC-021 | doc:`mfc-drawing-sets` | `MFC_NEW_ADD` | – |
 | BP-MFC-022 | doc:`site-survey` | `MFC_NEW_ADD` | – |
@@ -1076,7 +1097,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | EL-008 | next:`bc-hydro-service` | §9 | – |
 | EL-009 | excluded | | |
 | EL-010 | next:`annual-electrical-permit` | §9 | – |
-| EL-011 | doc:`hazmat-survey` (permit = A.permit) | `(isEL \|\| isMECH \|\| isSPR) && pre1990` | Q-HAZ-2 |
+| EL-011 | doc:`hazmat-survey` (permit = A.permit) | `(isEL \|\| isMECH \|\| isSPR) && pre1990 && A.work in RENO` (matrix: "builtPre1990 and renovation work"; `work` is asked on trade permits for this) | Q-HAZ-2 |
 | EL-012 | excluded (UNSUPPORTED) | | |
 | EL-013 | warn:`heat-pump-dp-exemption` | §8 | Q-DP-3 |
 | EL-014 | excluded | | |
@@ -1119,7 +1140,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | PRE-BOV | pre:`PRE-BOV`; fee:`F-PRE-BOV` | §5 | flag |
 | PRE-TREE | pre:`PRE-TREE`; fee:`F-PRE-TREE`; fee:`F-DEP-7` | §5 | – |
 | PRE-SOIL | pre:`PRE-SOIL`; fee:`F-PRE-SOIL`; fee:`F-DEP-9`; warn:`soil-minor-works` | §5 | §5 |
-| PRE-ROCK | pre:`PRE-ROCK`; fee:`F-PRE-ROCK`; fee:`F-DEP-9`; warn:`rock-removal-limits` | §5 | – |
+| PRE-ROCK | next:`rock-removal-permit`; fee:`F-PRE-ROCK`; fee:`F-DEP-9`; warn:`rock-removal-limits`; warn:`rock-volume-cap` | §9, §8 | volume cap: Q-SOIL-1 |
 | PRE-UL | pre:`PRE-UL` | §5 | – |
 | PRE-NEST | warn:`nesting-season` | §8 | §8 |
 
@@ -1254,3 +1275,29 @@ and are **coded**, not excluded.
   `PREREQUISITE_IDS`, `FEE_IDS`, `WARNING_IDS`, `NEXT_STEP_IDS`.
   `tests/unit/contract-coverage.test.ts` checks that this document's tables and
   those lists agree, and that §13 covers every matrix row exactly once.
+
+---
+
+## 16. Resolved contract issues
+
+`tests/acceptance/CONTRACT-ISSUES.md` lists where this contract and the
+matrix disagreed (items 1–5) or where the contract was ambiguous (items 6–12).
+Rule applied: the verified matrix is the source of truth; ambiguities take the
+reading closest to the matrix. Interim policy: where a matrix question is open
+or confidence is medium/low, the stricter documented reading is applied and the
+item is flagged with the question ids.
+
+| # | Item | Resolution in this contract |
+|---|---|---|
+| 1 | EL-011 scope | Trade-permit hazmat survey only for renovation work (`A.work in RENO`) in a pre-1990 building, per the matrix trigger; `work` is asked on trade permits (§10). Still flagged Q-HAZ-2. |
+| 2 | BP-MFC-019 scope | Strata approval letter only when `A.work in {tenant_improvement, alteration_interior}` on a strata unit, per the matrix trigger (any building type). Q-MFC-5. |
+| 3 | F-LD-1 on a DEMO | Every `F-LD-1:*` line needs `isBP`: the matrix says the fees are collected at BP application. A separate DEMO has no ESC review fee. |
+| 4 | Rock volume caps | The matrix gives the caps precisely (s.6.1.1), so they are coded: warning `rock-volume-cap` (400 m³ below 885 m², else 600 m³; RS/RD zones), flagged Q-SOIL-1 because the 800 m³ consolidated-lot cap and the +15 % variance cannot be read from the data. |
+| 5 | PRE-ROCK | Per the matrix, shown as next step `rock-removal-permit`, no longer a prerequisite (`PREREQUISITE_IDS` no longer lists it). Fee and deposit unchanged. |
+| 6 | Geothermal document permit | `MECH` when the project has a MECH permit item (primary or related), else `BP`. |
+| 7 | Duplicate `not-pdf` | De-duplicated: at most one `not-pdf` per file. |
+| 8 | Fee-line flags | Fee row = the only contribution; requirement rows are context rows (§6). |
+| 9 | `F-PRE-*` flags | Only "as PRE-x" lines inherit; `F-PRE-HER-LC` is flagged Q-HER-2 for new work only. |
+| 10 | Related SPR rows | `SPR-001` is always a contribution; `BP-SFD-029` too when `SFDTYPE` (§3). |
+| 11 | Question rowIds | Only the rows of the permit applied for (§10). |
+| 12 | BP-ACC-001 | Kept for `work == accessory_structure`: it is the same S05 s.4.3(b) exemption (§8). |

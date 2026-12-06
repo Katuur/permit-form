@@ -5,7 +5,7 @@
 import { describe, it } from 'vitest';
 import {
   MF_NEW3, P, PFORESHORE, PHERITAGE, PWILDFIRE, SFD_ADD, SFD_INT, SFD_NEW, parcel,
-  asks, expectEv, hasDoc, hasFee, hasPre, hasWarn, noFee, noPre, noWarn, notAsks, silent,
+  asks, expectEv, hasDoc, hasFee, hasNext, hasPre, hasWarn, noFee, noNext, noPre, noWarn, notAsks, silent,
 } from './helpers';
 import type { Answers } from '../../src/rules/contract';
 
@@ -221,22 +221,24 @@ describe('PRE-SOIL soil permit (exemption: shown on BP drawings; minor works ≤
   it('soil question not asked for interior work', () => expectEv(P, SFD_INT, notAsks('soil_removal_or_deposit')));
 });
 
+// PRE-ROCK is a next step, not a prerequisite (matrix PRE-ROCK notes: "Because the permit needs an issued BP,
+// it follows the BP; show it as a 'next step'"). See CONTRACT-ISSUES.md, Resolution #5.
 describe('PRE-ROCK blasting / rock breaking', () => {
   it('[+PRE-ROCK] blasting for a pool on an RS lot: $1,125, $10,000 deposit, volume limits info', () =>
     expectEv(P, sfd({ work: 'pool_new', rock_removal: 'blasting', rock_volume_m3: 50 }),
-      hasPre('PRE-ROCK', { gate: 'beforeWork', blocks: [], department: 'planning', flag: false, rows: ['PRE-ROCK'] }),
+      hasNext('rock-removal-permit', { when: 'afterIssuance', flag: false, rows: ['PRE-ROCK'] }),
       hasFee('F-PRE-ROCK', { amount: 1125 }), hasFee('F-DEP-9', { amount: 10_000, rows: ['PRE-ROCK'] }),
       hasWarn('rock-removal-limits', { severity: 'info', rows: ['PRE-ROCK'] }), asks('rock_volume_m3')));
   it('[+PRE-ROCK] rock breaking: $565', () => expectEv(P, sfd({ work: 'addition', rock_removal: 'rock_breaking' }), hasFee('F-PRE-ROCK', { amount: 565 })));
   it('[+PRE-ROCK] new house on an RS lot: no volume-limit warning', () =>
-    expectEv(P, { ...SFD_NEW, rock_removal: 'blasting' }, hasPre('PRE-ROCK'), noWarn('rock-removal-limits')));
+    expectEv(P, { ...SFD_NEW, rock_removal: 'blasting' }, hasNext('rock-removal-permit'), noWarn('rock-removal-limits')));
   it('[+PRE-ROCK] commercial zone: no volume-limit warning', () =>
-    expectEv(parcel({ zone: 'C1' }), { permit: 'BP', building_type: 'commercial', work: 'addition', code_part: 3, rock_removal: 'blasting' }, hasPre('PRE-ROCK'), noWarn('rock-removal-limits')));
+    expectEv(parcel({ zone: 'C1' }), { permit: 'BP', building_type: 'commercial', work: 'addition', code_part: 3, rock_removal: 'blasting' }, hasNext('rock-removal-permit'), noWarn('rock-removal-limits')));
   it('[+PRE-ROCK] [+PRE-SOIL] soil and rock: one F-DEP-9 line citing both', () =>
     expectEv(P, { ...SFD_ADD, rock_removal: 'blasting', soil_removal_or_deposit: 'yes', soil_shown_on_bp_drawings: 'no', soil_max_depth_m: 2 },
       hasFee('F-DEP-9', { amount: 10_000, rows: ['PRE-SOIL', 'PRE-ROCK'] })));
   it('[-PRE-ROCK] no rock removal', () =>
-    expectEv(P, sfd({ work: 'pool_new', rock_removal: 'none' }), noPre('PRE-ROCK'), noFee('F-PRE-ROCK'), noFee('F-DEP-9'), noWarn('rock-removal-limits'), notAsks('rock_volume_m3')));
+    expectEv(P, sfd({ work: 'pool_new', rock_removal: 'none' }), noNext('rock-removal-permit'), noFee('F-PRE-ROCK'), noFee('F-DEP-9'), noWarn('rock-removal-limits'), notAsks('rock_volume_m3')));
 });
 
 describe('PRE-UL Upper Lands / Cypress Village / NE5', () => {

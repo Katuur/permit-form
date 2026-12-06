@@ -1,7 +1,7 @@
 /**
  * Keeps docs/RULES-CONTRACT.md, src/rules/contract.ts and
- * research/requirements-matrix.md in step. It does not test rule behaviour
- * (the rules are not implemented yet).
+ * research/requirements-matrix.md in step. Rule behaviour is tested by
+ * tests/acceptance.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -143,12 +143,12 @@ describe('id catalogues match the document', () => {
   });
 });
 
-describe('contract stubs', () => {
-  it('rule functions are not implemented yet', async () => {
-    expect(() => evaluate(null, {})).toThrow(/not implemented/);
-    expect(() => validateUpload({ name: 'a.pdf', type: 'application/pdf', size: 1 }, 'site-plan')).toThrow(/not implemented/);
-    expect(() => hasPdfSignature(new Uint8Array())).toThrow(/not implemented/);
-    await expect(buildPackage({ parcel: null, answers: {}, uploads: [] })).rejects.toThrow(/not implemented/);
+describe('contract functions', () => {
+  it('rule functions are implemented', async () => {
+    expect(evaluate(null, {}).permits).toEqual([]);
+    expect(validateUpload({ name: 'a.pdf', type: 'application/pdf', size: 1 }, 'site-plan').ok).toBe(true);
+    expect(hasPdfSignature(new Uint8Array())).toBe(false);
+    await expect(buildPackage({ parcel: null, answers: {}, uploads: [] })).resolves.toMatchObject({ ok: true });
   });
 
   it('helpers work on a hand-made evaluation', () => {
@@ -170,6 +170,6 @@ describe('contract stubs', () => {
     expect(outputsForRow(ev, 'BP-ALL-001')).toEqual([{ kind: 'permit', id: 'BP' }]);
     expect(outputsForRow(ev, 'EL-001')).toEqual([]);
     expect(findDocument(ev, 'site-plan')?.rowIds).toContain('BP-SFD-003');
-    expect(() => checkCompleteness(ev, [])).toThrow(/not implemented/);
+    expect(checkCompleteness(ev, []).missing.map((d) => d.id)).toEqual(['site-plan']);
   });
 });
