@@ -381,8 +381,10 @@ BP-RW-002 if it fired; BP-MFC-003 if `MFC && codePart == 3`; BP-SOL-004 if
 BP-MFC-007 when `MFC_FORM`), **flagged** (no Q id): BCBC requires Schedule A
 with any letters of assurance, but no matrix row says so directly.
 
-`schedules-c` (beforeInspection) is emitted when at least one `rp:*` document
-exists and `codePart == 9`. Contribution BP-SFD-035.
+`schedules-c` (beforeInspection) is emitted when `isBP`, at least one `rp:*`
+document exists and `codePart == 9`. Contribution BP-SFD-035. (The matrix
+"Applies to" for BP-SFD-035 is "Part 9 BP": a sprinkler-only application with
+`rp:fire_suppression` gets no Schedules C; see §16 item 13.)
 
 ---
 
@@ -904,8 +906,8 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | Row | Output | Trigger | Staff |
 |---|---|---|---|
 | BP-SFD-001 | doc:`housing-form-new` | `(isBP && A.work == new && SFDTYPE) \|\| SS` | – |
-| BP-SFD-002 | doc:`site-survey` | `isBP && SFDTYPE` (every S01 application, any work) | `A.work in {alteration_interior, alteration_exterior, alteration_both, repair}`: Q-SFD-1; otherwise – |
-| BP-SFD-003 | doc:`site-plan` | `isBP && SFDTYPE` | as BP-SFD-002 |
+| BP-SFD-002 | doc:`site-survey` | `SFD_SCOPE` (matrix "Applies to": BP-SFD, BP-CH, BP-SFD-ALT; not decks, pools, solar, retaining walls or accessory buildings, see §16 item 14) | `A.work in {alteration_interior, alteration_exterior, alteration_both, repair}`: Q-SFD-1; otherwise – |
+| BP-SFD-003 | doc:`site-plan` | `SFD_SCOPE` | as BP-SFD-002 |
 | BP-SFD-004 | doc:`floor-roof-plans` | `SFD_SCOPE` where `SFD_SCOPE := isBP && SFDTYPE && A.work in {new, addition, alteration_interior, alteration_exterior, alteration_both, repair, secondary_suite}` | – |
 | BP-SFD-005 | doc:`elevations` | `SFD_SCOPE && A.work in {new, addition, alteration_exterior, alteration_both}` | – |
 | BP-SFD-006 | doc:`cross-sections` | `SFD_SCOPE` | – |
@@ -1282,7 +1284,7 @@ and are **coded**, not excluded.
 ## 16. Resolved contract issues
 
 `tests/acceptance/CONTRACT-ISSUES.md` lists where this contract and the
-matrix disagreed (items 1–5) or where the contract was ambiguous (items 6–12).
+matrix disagreed (items 1–5, 13–14) or where the contract was ambiguous (items 6–12).
 Rule applied: the verified matrix is the source of truth; ambiguities take the
 reading closest to the matrix. Interim policy: where a matrix question is open
 or confidence is medium/low, the stricter documented reading is applied and the
@@ -1302,3 +1304,5 @@ item is flagged with the question ids.
 | 10 | Related SPR rows | `SPR-001` is always a contribution; `BP-SFD-029` too when `SFDTYPE` (§3). |
 | 11 | Question rowIds | Only the rows of the permit applied for (§10). |
 | 12 | BP-ACC-001 | Kept for `work == accessory_structure`: it is the same S05 s.4.3(b) exemption (§8). |
+| 13 | BP-SFD-035 scope (code review S1) | `schedules-c` needs `isBP` (matrix "Applies to": Part 9 BP). Before, an SPR permit with `rp:fire_suppression` and no `building_type` defaulted to Part 9 and was told to provide BP Schedules C-A/C-B. |
+| 14 | BP-SFD-002/003 scope (code review S2) | Survey and site plan fire on `SFD_SCOPE` (new, addition, alteration, repair or suite work on an SFD, duplex or coach house), per the matrix "Applies to" column (BP-SFD, BP-CH, BP-SFD-ALT). Decks, pools, solar, retaining walls and accessory buildings on a house lot follow their own rows (BP-ACC-003 survey only when protected trees are cut; BP-RW-003 site plan). |

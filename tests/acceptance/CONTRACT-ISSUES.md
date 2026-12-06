@@ -168,3 +168,24 @@ against the matrix beyond items 1–5: count **0**.
 
 **Totals**: 10 existing tests modified (4 EL-011, 4 PRE-ROCK, 2 real-parcel
 scenarios), 1 acceptance test added, 2 unit stub tests updated.
+
+## Code review follow-up (2026-12-06)
+
+The code review (`docs/reviews/code-review.md`, spec items S1 and S2) found two
+places where the contract was broader than the matrix "Applies to" column. The
+matrix is the source of truth, so the contract (§4.2, §13.2, §16 items 13–14)
+and the code were changed.
+
+14. **BP-SFD-035 (Schedules C) on a sprinkler permit (S1).** The matrix
+    applies the row to "Part 9 BP". `schedules-c` now needs `isBP`.
+    *Tests*: no existing test asserted the old reading, so none was changed.
+    *Test added* (`bp-sfd.test.ts`): `[+SPR-002] [-BP-SFD-035]` sprinkler-only
+    permit with 30 heads gets `rp:fire_suppression` and no `schedules-c`.
+15. **BP-SFD-002/003 (survey and site plan) for any work on a house lot
+    (S2).** The matrix "Applies to" is BP-SFD, BP-CH, BP-SFD-ALT, so both rows
+    now fire on `SFD_SCOPE` instead of `isBP && SFDTYPE`. A deck, pool, solar,
+    retaining-wall or accessory job follows its own rows (BP-ACC-003,
+    BP-RW-003, S43). *Tests*: no existing test asserted the old reading, so
+    none was changed. *Tests added* (`bp-sfd.test.ts`): deck and solar on an
+    SFD lot → no `site-survey`, BP-SFD-002/003 silent; new coach house →
+    survey and site plan still fire.

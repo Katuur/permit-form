@@ -23,9 +23,10 @@ export const sfd: RuleModule = {
     out.doc('housing-form-new', 'BP-CH-001', bool(c.CH && c.work('new')));
     out.doc('housing-form-new', 'BP-SS-002', bool(c.SS));
 
-    // BP-SFD-002 / -003 survey and site plan on every S01 house application; BP-ALT-002 for alterations.
-    out.doc('site-survey', 'BP-SFD-002', bool(c.isBP && c.SFDTYPE), surveyFlag);
-    out.doc('site-plan', 'BP-SFD-003', bool(c.isBP && c.SFDTYPE), surveyFlag);
+    // BP-SFD-002 / -003 survey and site plan for house work (matrix "Applies to": BP-SFD, BP-CH,
+    // BP-SFD-ALT, i.e. SFD_SCOPE; not decks, pools, solar or retaining walls); BP-ALT-002 for alterations.
+    out.doc('site-survey', 'BP-SFD-002', bool(c.SFD_SCOPE), surveyFlag);
+    out.doc('site-plan', 'BP-SFD-003', bool(c.SFD_SCOPE), surveyFlag);
     out.doc('site-survey', 'BP-ALT-002', bool(c.SFD_ALT && alt4), { q: ['Q-SFD-1'] });
     out.doc('site-plan', 'BP-ALT-002', bool(c.SFD_ALT && alt4), { q: ['Q-SFD-1'] });
 

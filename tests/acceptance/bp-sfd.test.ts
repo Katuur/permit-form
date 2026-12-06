@@ -34,6 +34,13 @@ describe('BP-SFD-002 / BP-SFD-003 / BP-ALT-002 survey and site plan', () => {
     expectEv(P, { permit: 'BP', building_type: 'commercial', work: 'alteration_interior', code_part: 9 }, noDoc('site-survey'), noDoc('site-plan'),
       silent('BP-SFD-002'), silent('BP-SFD-003')));
   it('[-BP-SFD-002] electrical permit', () => expectEv(P, { permit: 'EL', building_type: 'sfd' }, noDoc('site-survey')));
+  // Spec review S2: the matrix "Applies to" for BP-SFD-002/003 is BP-SFD, BP-CH, BP-SFD-ALT (SFD_SCOPE).
+  it('[-BP-SFD-002] [-BP-SFD-003] deck on an SFD lot: no survey (BP-ACC-003 asks only when trees are cut)', () =>
+    expectEv(P, sfd({ work: 'deck', protected_trees_to_cut: 'no' }), noDoc('site-survey'), silent('BP-SFD-002'), silent('BP-SFD-003')));
+  it('[-BP-SFD-002] [-BP-SFD-003] solar panels on an SFD lot', () =>
+    expectEv(P, sfd({ work: 'solar', solar_type: 'pv' }), noDoc('site-survey'), silent('BP-SFD-002'), silent('BP-SFD-003')));
+  it('[+BP-SFD-002] [+BP-SFD-003] new coach house', () =>
+    expectEv(P, sfd({ building_type: 'coach_house', work: 'new' }), hasDoc('site-survey', { rows: ['BP-SFD-002'] }), hasDoc('site-plan', { rows: ['BP-SFD-003'] })));
 });
 
 describe('BP-SFD-004..006 drawings', () => {
@@ -116,6 +123,9 @@ describe('BP-SFD-011 declared registered professionals; Schedule A fallback; BP-
   it('[-BP-SFD-011] [-BP-SFD-035] no professionals at all', () =>
     expectEv(P, { ...SFD_INT, structural_change: 'no' }, silent('BP-SFD-011'), noDoc('schedule-a'), noDoc('schedules-c'), silent('BP-SFD-035')));
   it('[-BP-SFD-035] Part 3 building: no Schedules C-A/C-B', () => expectEv(P, COM_NEW3, noDoc('schedules-c'), silent('BP-SFD-035')));
+  // Spec review S1: the matrix "Applies to" for BP-SFD-035 is "Part 9 BP".
+  it('[+SPR-002] [-BP-SFD-035] sprinkler-only permit: rp:fire_suppression but no BP Schedules C', () =>
+    expectEv(P, { permit: 'SPR', sprinkler_heads_new_or_relocated: 30 }, hasDoc('rp:fire_suppression', { permit: 'SPR' }), noDoc('schedules-c'), silent('BP-SFD-035')));
   it('every rp:* item on an S01 application carries BP-SFD-011 as context', () => {
     const e = expectEv(P, SFD_NEW);
     const rps = e.documents.filter((d) => d.id.startsWith('rp:'));

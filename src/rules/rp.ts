@@ -86,7 +86,7 @@ export const registeredProfessionals: RuleModule = {
       if (out.docRows('schedule-a').length === before) out.doc('schedule-a', baseRow, [], { flag: true });
     }
 
-    // Schedules C (Part 9).
-    out.doc('schedules-c', 'BP-SFD-035', bool(rps.length > 0 && c.codePart === 9));
+    // Schedules C (matrix "Applies to": Part 9 BP; never on a trade permit).
+    out.doc('schedules-c', 'BP-SFD-035', bool(c.isBP && rps.length > 0 && c.codePart === 9));
   },
 };
