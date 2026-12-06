@@ -1,0 +1,63 @@
+/**
+ * Visual check of the three key screens: property card, documents step and
+ * review. Each screen is asserted, then captured at deviceScaleFactor 2.
+ * Screenshots go to the test output folder, or to $SHOTS when it is set.
+ */
+import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
+import { answer, answerRest, continueStep, fillApplicant, pageErrors, pickAddress, radio, start, uploadAllMissing } from './helpers';
+
+test.use({ deviceScaleFactor: 2, viewport: { width: 1280, height: 900 } });
+
+test('key screens: property card, documents, review', async ({ page }, info) => {
+  const shot = (name: string) => (process.env.SHOTS ? join(process.env.SHOTS, name) : info.outputPath(name));
+
+  await start(page);
+  await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
+  const card = page.locator('#propcard');
+  await expect(card).toContainText('RS3');
+  await expect(card).toContainText('Year built');
+  await card.scrollIntoViewIfNeeded();
+  await page.evaluate(() => { document.getElementById('propcard')?.scrollIntoView(); window.scrollBy(0, -260); });
+  await page.screenshot({ path: shot('01-property-card.png') });
+
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'architect_designer', { name: 'Alex Fraser', email: 'fraser@example.com' });
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'BP');
+  await page.fill('#description', 'Demolish the 1979 house and build a new two-storey house with a secondary suite.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'new');
+  await answer(page, 'demolish_existing', 'yes');
+  await answer(page, 'demolition_structure', 'sfd');
+  await answer(page, 'construction_value', '1850000');
+  await answer(page, 'storeys', '2');
+  await answer(page, 'building_floor_area_m2', '412');
+  await answerRest(page);
+  await continueStep(page, 'Tell us about the scope');
+  await answer(page, 'variance', 'none');
+  await answer(page, 'wildfire_covenant', 'unknown');
+  await answer(page, 'rock_removal', 'none');
+  await answer(page, 'energy_path', 'step_code');
+  await answer(page, 'storm_outlet', 'sewer');
+  await answer(page, 'geothermal', 'none');
+  await answerRest(page);
+  await continueStep(page, 'Permits and documents');
+
+  // Leave the last document missing so the screen shows both states.
+  await uploadAllMissing(page);
+  await page.locator('li.doc button[data-action=remove-file]').last().click();
+  await expect(page.locator('li.doc .state.miss')).toHaveCount(1);
+  await expect(page.locator('.badge.staff').first()).toBeVisible();
+  await page.evaluate(() => { document.getElementById('docs-h')?.scrollIntoView(); window.scrollBy(0, -40); });
+  await page.screenshot({ path: shot('02-documents-step.png') });
+
+  await uploadAllMissing(page);
+  await continueStep(page, 'Check and download');
+  await expect(page.locator('#fees-h')).toContainText('Estimate');
+  await expect(page.getByRole('button', { name: 'Download application package' })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: shot('03-review-step.png') });
+
+  expect(pageErrors(page)).toEqual([]);
+});
