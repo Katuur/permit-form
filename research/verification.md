@@ -310,3 +310,62 @@ These triggers cannot be coded as they stand: "redevelopment" (BP-SFD-017), "whe
 - Page numbers in the matrix were checked as PDF page indexes. Apart from the corrections listed, they were accurate, including the printed-versus-PDF page offsets in S05 and S06.
 - All fee amounts in S06 Schedule A (PDF p.6–17), Schedule F (p.79–80) and Schedule G driveway crossings (p.83) were matched. The tier bases of the building-permit and electrical formulas were recomputed and are continuous.
 - Rows that also cite a W-x snippet were judged only on their downloaded-source support. A snippet is never counted as support.
+
+## Re-verification 2026-12-06
+
+Scope: the 41 rows marked PENDING-REVERIFY after Jac provided S32–S35. The four PDFs were copied from the project share to a scratch folder; all four sha256 values match `sources.md`. Text was extracted with `pdftotext -layout`, AcroForm fields were listed with pypdf, and word positions on S32 were checked with `pdftotext -bbox`. The researcher's reasoning was not relied on. Page numbers are PDF page numbers.
+
+**Counts:** 36 CONFIRMED, 5 CORRECTED, 0 UNSUPPORTED, 0 NEEDS-STAFF (open questions already logged as Q-GEN-1, Q-HAZ-3, Q-MFC-1 to -8 stay open).
+
+| Row | Verdict | Evidence (quote, page) | Fix |
+|---|---|---|---|
+| BP-ALL-001 | CONFIRMED | S32 p.1: "THE PERMIT APPLICATION FEE IS NON-REFUNDABLE / THIS APPLICATION IS VOID IF A PERMIT IS NOT OBTAINED WITHIN 6 MONTHS"; signed by "Applicant" | — |
+| BP-ALL-002 | CONFIRMED | S32 p.2 §1(e): "Title Search – 2 sets issued within the last 30 days, must include: copies of all covenants, easements, rights of way" | — |
+| BP-ALL-003 | CONFIRMED | S33 p.1: "All Registered Owners must sign. For corporate ownership, a Corporate Search must be submitted showing proof of signing authority." S32 p.1 roles include Tenant | — |
+| BP-ALL-004 | CORRECTED | S05 s.11.2(b), PDF p.30: Part 3 application "must include … the Owner's Acknowledgement of Responsibility and Undertaking" (no work-type limit); S34 p.1 Agent "must be a signing officer of a company" | Part 3 trigger widened from new/addition to every Part 3 BP; BP-TI added; Part 3 TI confidence medium |
+| BP-ALL-015 | CONFIRMED | S32 p.2 §2(e): "DWV Alternative Solutions Application Forms, if applicable" | — |
+| BP-ALL-016 | CONFIRMED | S32 p.2 §1(d): "Homeowner Protection Office – New Home Registration Form (if applicable: required at time of permit pick-up)" | — |
+| BP-ALL-019 | CONFIRMED | S32 p.1: "I understand a hazmat survey is required for renovations in pre-1990 buildings and I will submit this before permit issuance." (checkbox field present) | — |
+| BP-ALL-026 | CONFIRMED | S32 p.2 §2(e): "Construction Fire Safety Plan (C-FSP) containing written procedures to address: protection of life and property, emergency procedures" | — |
+| BP-ALL-028 | CORRECTED | S35 p.1: "will be submitted to the District of West Vancouver Permits and Inspections Department prior to scheduling any site inspections" | Reworded: S35 does not expressly allow post-issuance submission; it only sets an inspection deadline |
+| BP-MFC-001 | CONFIRMED | S32 p.1: "BCBC Occup Class A1 A2 A3 A4 B1 B2 B3 C D E F1 F2 F3"; "MyDistrict Access Code: (4-6 digits)"; office-use "LUC/DVP/DP/EDP/WDP" | — |
+| BP-MFC-003 | CONFIRMED | S32 p.2 §2: "4 Sets – Size 24" x 36" maximum, except survey; all drawings correctly addressed" | — |
+| BP-MFC-004 | CONFIRMED | S32 p.2 §2(d) lists Landscape and Grading Plan, Stormwater Management Plan, Traffic Management Plan, Civil Offsite Service Drawings | — |
+| BP-MFC-007 | CONFIRMED | S32 p.2 §3: "DWV Declaration of Insurance Coverage (Schedule C) for each consultant/discipline" | — |
+| BP-MFC-019 | CONFIRMED | S32 p.2 §3: "Strata approval letter" (first drawing-list item; strata condition is flagged as inferred) | — |
+| BP-MFC-021 | CONFIRMED | S32 p.2 §2: "4 Sets – Size 24" x 36" maximum, except survey" | — |
+| BP-MFC-022 | CONFIRMED | S32 p.2 §2(a): "Prepared by a Land Surveyor registered with ABCLS. Certify with original seal or stamp within 6 months of application date" | — |
+| BP-MFC-023 | CONFIRMED | S32 p.2 §2(b): "Minimum scale: 1:100 … Setbacks must be shown perpendicular to property lines, and must be in meters" | — |
+| BP-MFC-024 | CORRECTED | S32 p.2 §2(c): "(Schedule L)" and its tick-box are in the "Schedule B" column of the Landscaping line (bbox x≈252–310) | Landscaping takes a Schedule L in place of Schedule B; label guidance revised |
+| BP-MFC-025 | CONFIRMED | S32 p.2 §2(d): "Landscape and Grading Plan prepared by a Landscape Architect registered with BCSLA" | — |
+| BP-MFC-026 | CONFIRMED | S32 p.2 §2(d): "Stormwater Management Plan prepared by a Professional Engineer registered with EGBC"; S13 p.1 "new single-family home or duplex" | — |
+| BP-MFC-027 | CONFIRMED | S32 p.2 §2(d): "Erosion and Sediment Control prepared by a Professional Engineer registered with EGBC" | — |
+| BP-MFC-028 | CONFIRMED | S32 p.2 §2(d): "Traffic Management Plan"; S16 p.1 "mandatory for all new homes or alterations having a value exceeding $500,000" | — |
+| BP-MFC-029 | CONFIRMED | S32 p.2 §2(d): "Civil Offsite Service Drawings prepared in compliance with MMCD and DWV Engineering Standard" | — |
+| BP-MFC-030 | CONFIRMED | S32 p.2 §2(d): "Excavation, Shoring, and Piling Drawings … Include legal documents to address underpinning and tower crane erection" | — |
+| BP-MFC-031 | CONFIRMED | S32 p.2 §2(d): "Flood Hazard Assessment Report prepared by a Qualified Professional, if applicable" | — |
+| BP-MFC-032 | CONFIRMED | S32 p.2 §2(e): "DWV Building Code and Zoning Summary Sheet" | — |
+| BP-MFC-033 | CONFIRMED | S32 p.2 §2(e): "Code Report" (no author or content stated) | — |
+| BP-MFC-034 | CORRECTED | S32 p.2 §2(e): "DWV Design Intent Letter DWV Verification Report Part 3 Energy Design Report"; S05 s.26.5, PDF p.60: report provided "at the rough-in framing inspection" | Note added on the S05 s.26.5 timing and s.26.3–26.4 step levels |
+| BP-MFC-035 | CORRECTED | S32 p.2 §2(e): "natural gas fired peak demand heating equipment is appropriately sized to augment the primary low carbon system under peak demand conditions" | "sized only to augment" → "appropriately sized to augment"; noted identical S05 s.2.1 definition (PDF p.6) |
+| BP-MFC-036 | CONFIRMED | S32 p.2 §2(e): "Geotechnical Report prepared by a Professional Engineer registered with EGBC" | — |
+| BP-MFC-037 | CONFIRMED | S32 p.2 §2(e): "Development Permit Compliance Letter (original seal and signature) from the Architect … Cloud changes on the plans to reference the checklist" | — |
+| BP-MFC-038 | CONFIRMED | S32 p.2 §2(e): "Vancouver Coastal Health construction permit letter/stamped plans (2 sets), if applicable … food handling, recreational, personal service, and daycare" | — |
+| BP-MFC-039 | CONFIRMED | S32 p.2 §2(e): "Metro Vancouver grease interceptor compliance letter. Pojects installing and connecting fixtures to a grease interceptor"; §3 "MV 604-432-6200" | — |
+| BP-MFC-040 | CONFIRMED | S32 p.2 §2(e): "11" x 17" floor plans of each level with the type of development (defined by Regional Transportation DCC Bylaw)" | — |
+| BP-MFC-041 | CONFIRMED | S32 p.2 §2(e): "Architect to provide specifications of wall assemblies and STC ratings not outlined in the BCBC" | — |
+| BP-TI-001 | CONFIRMED | S32 p.2 §3: "Note: This may not be a complete list. Further review of the application, drawings or documents may reveal additional requirements" | — |
+| BP-TI-002 | CONFIRMED | S32 p.1: "I understand a hazmat survey is required for renovations in pre-1990 buildings and I will submit this before permit issuance." | — |
+| BP-TI-007 | CONFIRMED | S32 p.2 §3: "Minimum scale: 1:50 … Location of exits and paths of travel … Location of emergency lighting and exit signage" | — |
+| BP-TI-008 | CONFIRMED | S32 p.2 §3: "Part 9 buildings designed with common egress systems and firewalls BCBC 2018 Subsection 2.2.7., and buildings requiring an architect per the Architects Act" | — |
+| BP-TI-009 | CONFIRMED | S32 p.2 §3: "DWV Building Code Classification Summary Sheet" | — |
+| BP-TI-010 | CONFIRMED | S32 p.2 §3: "Registered Professional drawings sealed and signed, Schedule B Letters of Assurance, and DWV Declaration of Insurance Coverage (Schedule C)" | — |
+
+### form-fields.md check (S32–S35 against the field list)
+
+Every applicant-facing field on S32 p.1, S33, S34 and S35 is listed; the S32 AcroForm (no field is flagged required) and S01 comparison rows A29–A37 match the sources. Fixes applied, marked *Verifier*:
+- §2: the list of matrix rows covering the S32 p.2 checklist omitted BP-ALL-001, -004, -015, -019, -026 and BP-MFC-007; added.
+- §2: "Two items carry a count" was incomplete; the VCH stamped plans ("2 sets") and the 11"×17" DCC floor plans are also counted or formatted items.
+- B4: the S33 PDF has printed blanks but no fillable fields for agent phone and email (it also has a duplicate overlapping set of fields); noted.
+- C9 added: S34 (and S33) carry the FOIPPA collection notice.
+- No wrong fields were found. The S32 hazmat checkbox (field "Check Box31") sits directly after the acknowledgement sentence, which confirms A8 is an applicant checkbox, not an office-use box.

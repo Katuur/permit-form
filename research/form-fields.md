@@ -73,7 +73,7 @@ If the online form shares one flow, ask these only for S01-type buildings, or de
 
 ## 2. Document checklist (S32 p.2)
 
-Page 2 of S32 has tick-boxes the applicant uses to mark the documents enclosed. They are **document uploads, not data fields**, and are itemised as requirements in `requirements-matrix.md`: BP-ALL-002/003/016, BP-MFC-021 to -041, BP-TI-007 to -010, BP-MFC-019 and BP-ALL-028. In the online form, generate the upload list from the matrix triggers rather than copying the tick-boxes. Two items carry a count: the title search ("2 sets") and the drawings ("4 sets"). See Q-MFC-1.
+Page 2 of S32 has tick-boxes the applicant uses to mark the documents enclosed. They are **document uploads, not data fields**, and are itemised as requirements in `requirements-matrix.md`: BP-ALL-001/002/003/016, BP-MFC-021 to -041, BP-TI-007 to -010, BP-MFC-019 and BP-ALL-028. *Verifier (2026-12-06):* §2(c) and §2(e) items also live in BP-MFC-007 (insurance), BP-ALL-004 (Owner's Acknowledgement), BP-ALL-015 (Alternative Solutions forms), BP-ALL-019 (hazmat survey) and BP-ALL-026 (C-FSP); §1(c) is fees. In the online form, generate the upload list from the matrix triggers rather than copying the tick-boxes. Items carrying a count or format: the title search ("2 sets"), the drawings ("4 sets", at most 24"×36"), the Vancouver Coastal Health stamped plans ("2 sets", §2(e)) and the Architect's DCC floor plans ("11" x 17"", §2(e)). *Verifier: the VCH and DCC items were missing.* See Q-MFC-1.
 
 ## 3. Registered Owner's Authorization Letter (S33)
 
@@ -84,7 +84,7 @@ Needed when the applicant is not the owner (BP-ALL-003). Most fields can be fill
 | B1 | Subject Property Address | Required | text | Same as A1. |
 | B2 | Legal Description | Required | text | **Not asked on S32 or S01.** Pre-fill from the title search or GIS (PID, lot, block, plan). |
 | B3 | Agent Name or Company Name (print) | Required | text | The applicant from A23/A24 when the role is not Owner. |
-| B4 | Agent Phone | Required | tel | |
+| B4 | Agent Phone | Required | tel | *Verifier:* printed blank only; the S33 PDF has no fillable field for agent phone or email. |
 | B5 | Agent Address | Required | text | **Not asked for the applicant on S32 or S01**, which collect only phone, cell and email. Add an applicant address field when the role is not Owner. |
 | B6 | Agent Email | Required | email | |
 | B7 | Powers granted, each initialled: (1) act on the owner's behalf for all purposes relative to the application and issuance of a Building Permit; (2) obtain copies of all plans (needs a House Plan Request Form; plans supplied as .pdf); (3) request a Comfort Letter (property search); (4) request an address change (needs an Owner Request for Property Address Change Form) | Item 1 required for a BP; items 2–4 optional | checkbox per item | The paper form has one initial box per item. Online: checkboxes acknowledged by each owner. |
@@ -108,6 +108,7 @@ Needed for Part 3 new buildings and additions (BP-ALL-004).
 | C6 | Acknowledgement text | Display + accept | – | The District will not perform inspections related to the construction; its role is restricted to monitoring; sole responsibility for construction and compliance rests with the owner, the builder and their professional consultants; the owner has advised them of their responsibilities. |
 | C7 | Date | Required | date | |
 | C8 | Signature | Required | signature | The PDF has a digital-signature field. |
+| C9 | FOIPPA collection notice | Display | text | *Verifier: added.* Same notice as S32 (Legislative Services 604-921-3497); S33 carries it too. |
 
 ## 5. Confirmation of Commitment Letter – Hazardous Materials (S35)
 
