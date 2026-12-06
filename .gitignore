@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+coverage/
+*.tsbuildinfo
+scripts/__pycache__/
+scripts/tests/__pycache__/
