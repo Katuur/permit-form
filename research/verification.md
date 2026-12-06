@@ -369,3 +369,100 @@ Every applicant-facing field on S32 p.1, S33, S34 and S35 is listed; the S32 Acr
 - B4: the S33 PDF has printed blanks but no fillable fields for agent phone and email (it also has a duplicate overlapping set of fields); noted.
 - C9 added: S34 (and S33) carry the FOIPPA collection notice.
 - No wrong fields were found. The S32 hazmat checkbox (field "Check Box31") sits directly after the acknowledgement sentence, which confirms A8 is an applicant checkbox, not an office-use box.
+
+## Re-verification batch 2 (2026-12-06)
+
+Independent check of the rows marked PENDING-REVERIFY after batch 2 (S36–S71). Each was read against `/tmp/forms2/` (pdftotext; S65 rendered to an image; S70 OCP text cited by its printed "Page N" markers; S55 cited by PDF page). Spot-checked sha256 for S38, S55, S56, S66, S69: all match `sources.md`. Verdicts are in the `Verified` column of `requirements-matrix.md` ("(batch 2, 2026-12-06)"); fixes are applied in place and marked *Verifier*.
+
+| Row | Verdict | Evidence (quote, page) | Fix |
+|---|---|---|---|
+| BP-ALL-009 | CONFIRMED | S38 p.1: "Permits & Inspections Department – Pre-review for Board of Variance"; S01 p.1 "BOV Yes No DVP Yes No … submit the SUMMARY OF ZONING VARIANCES FORM" | — |
+| BP-ALL-015 | CONFIRMED | S63 p.1: "Any person may apply for an Alternative Solution … Four (4) copies of an Alternative Solution report"; p.2 fees $545/$390 | — |
+| BP-ALL-026 | CONFIRMED | S57 p.1: "Construction Fire Safety Plans will not be charged a review fee"; p.4 "required prior to the commencement of construction, alteration, or demolition" | — |
+| BP-ALL-027 | CONFIRMED | S58 p.1: "shall cease at 3pm each day and a minimum two-hour fire watch is required"; p.2 exemptions "with a construction fire safety plan (if required)" | — (lifting also allows "at HIGH on the Fire Chief's discretion") |
+| BP-ALL-029 | CONFIRMED | S65 (image): "These Alternative Solutions have now been completed and installed in a satisfactory manner"; S64 "before final inspection"; S63 p.2 "prior to Final Occupancy" | — |
+| BP-ALL-030 | CONFIRMED | S69 p.2 §C2: "picked up within six months of application date … completed within eighteen months from the date of permit issuance" | — |
+| BP-ALL-031 | CONFIRMED | S69 p.2 §C3: "valid West Vancouver or North Shore Inter-Municipal Business Licence to apply for a permit"; S46/S51 "before Permit can be issued" | — |
+| BP-SFD-001 | CONFIRMED | S36 p.1: "mandatory for Building Permit applications where new single family, duplex, secondary suite and/or detached secondary suites dwelling units are proposed" | — |
+| BP-SFD-010 | CORRECTED | S59 p.1 Smax row: "0.441 0.544 0.855 1.14 1.2 1.2" (A, B, C, D, E, Unknown) | D is 1.14, not 1.2; inferred letter case widened from A–C to A–D |
+| BP-SFD-018 | CONFIRMED | S54 p.5–6 §5: "Where gravity flow is not possible a duplex pump system must be installed … sized and specified by a Professional Engineer … alarm panel" | — |
+| BP-SFD-022 | CORRECTED | S01 p.2 §4: "for all new houses and major construction projects over $500,000 in value"; S16 p.1 "mandatory for all new homes or alterations having a value exceeding $500,000"; S05 s.2.1 MCP = "Construction Value exceeding $500,000" | "Clearly/unambiguous" toned down; bylaw definition supports the every-new-house reading; bylaw has no such rule itself. Rule kept, medium for new house < $500k, Q-LD-2 stays |
+| BP-SFD-036 | CONFIRMED | S39 p.1: "THIS CHART IS FOR GENERAL REFERENCE ONLY … The Zoning Bylaw MUST ALWAYS be consulted"; "Updated November 21, 2022" | — (RS6 parking prints "n/a") |
+| BP-SFD-037 | CONFIRMED | S59 p.1: "Ground Snow Load Calculations over 360 meters: Ss (kPa) = - 5.86 + (0.0336 x Elevation…)"; "Revised March 2025" | — |
+| BP-CH-001 | CONFIRMED | S36 p.1: "Detached Secondary Suite Only (Complete Section C)"; Section A has a "Detached secondary suite" line | — |
+| BP-CH-002 | CONFIRMED | S70 BF-B 3.1 (Coach House Guidelines p.3): "applicable to: coach houses that are two storeys (with or without basement) and one storey plus basement; and coach houses requiring a zoning variance" | — |
+| BP-SS-002 | CONFIRMED | S36 p.1: "Secondary Suite Only (Complete Section C)" | — |
+| PRE-WF | CORRECTED | S70 printed p.81: "i. Subdivision of land, including alteration of land; or ii. … new Single or MultiFamily Dwelling, Duplex, or Detached Secondary Suite, with habitable space"; exemption: "covenant registered on title under Section 219 … Wildland Fire Management Requirements" | Trigger reworded: "alteration of land" is part of item i (subdivision); stand-alone land alteration not used as a trigger pending staff. Covenant exemption and no-additions finding confirmed |
+| PRE-FS | CONFIRMED | S70 printed p.86: "2. Construction of, or alteration, or addition to a dwelling 3. … within 15 metres of the natural boundary of the ocean"; exemptions p.86–87 | — |
+| PRE-ENV | CONFIRMED | S70 printed p.96: "iv. construction and maintenance activities carried out outside of 15 metres of top of watercourse bank or edge of wetland" | — |
+| PRE-CH | CONFIRMED | S70 BF-B 3.1 p.3: exempt if "a one storey coach house without a basement that is zoning compliant" or "renovation or small addition … no material change" | — (heading says "in Existing Neighbourhoods") |
+| PRE-DUP | CONFIRMED | S70 printed p.29: "duplex areas as defined and illustrated by the Duplex Development Permit Area Designation Maps BF-B 11 (1 through 3 inclusive)"; S06 "OCP Amendment to add a site to the Duplex DPA" $5,570 | — |
+| PRE-FC | CORRECTED | S70 printed p.74 (BF-D1): "Category Local Government Act s. 488 (1)(a), (b), (e) and (f)"; exemption "iv. under s488 (1) (e) … single detached house or accessory buildings" | BF-D1 house exemption is from the (e) form-and-character element only. DPA list, BF-B8 (4 sites) and BF-C8 (8 sites) confirmed; BF-B3 Altamont is "for information purposes" only (correctly omitted) |
+| PRE-HER-LC | CONFIRMED | S70 printed p.107: "An Alteration Permit shall not be required for: … demolition of an existing building or structure"; delegation list as stated | — |
+| PRE-UL | CORRECTED | S70 printed p.100 (UL8): "Category … s.488 (1)(a), (b), (e) and (f)"; "v. under section s488 (1) (e) … single detached house"; p.94 NE6 "no subdivision application involved" | UL8 house exemption limited to (e). NE6 subdivision-only and NE5 no-exemption confirmed |
+| PRE-SOIL | CORRECTED | S55 PDF p.7 s.5.1.2: "except Blasting or Rock-breaking … shown accurately on scaled drawings … Building Permit has been issued"; s.5.1.4 "does not exceed 1.2 metres; … or, for deposit of soil … fifteen percent" | Note added: s.5.1.4 conjunction ambiguous ("or,"); cumulative reading kept, staff to confirm. Fee $1,125 confirmed (S06) |
+| PRE-ROCK | CONFIRMED | S55 PDF p.9 s.6.1.1: "(a) a total volume of 400m3 on lots less than 885m2 … (b) 600m3 on lots over and equal to 885m2 … (c) 800m3 on a new lot created by consolidating"; s.6.7 "up to a maximum of 15%" | — (s.6.5 crushing ban is "Excluding subdivision"; S06 also charges $100/m³ excess volume) |
+| BP-SOL-001 | CONFIRMED | S43 p.1: "typically calculated based on the estimated value of the panel installation"; S06 PDF p.6 fn 3: "solar energy system shall be the minimum building permit fee" ($150) | — |
+| BP-SOL-002 | CONFIRMED | S43 p.1: "Electrical Permit – required for Solar Photovoltaic Panel installation"; "no possibility of feedback into the grid" | — |
+| BP-SOL-003 | CONFIRMED | S43 p.1: "Plumbing Permit – required for Solar Hot Water installation if any alteration to the plumbing system" | — |
+| BP-SOL-004 | CONFIRMED | S43 p.1: "Schedule A if more than one Schedule B submitted"; "Structural drawings showing solar panel loads and anchoring details" | — |
+| BP-SOL-005 | CONFIRMED | S43 p.1: "Electrical and Plumbing permits will not be issued prior to building permit issuance" | — |
+| DEMO-003 | CONFIRMED | S37 p.1: "mandatory for Demolition Permit applications where existing multi-family units are proposed for demolition" (MF form now in hand) | — |
+| DEMO-007 | CONFIRMED | S45 p.1: "To be signed by the Owner(s) or Owner's Agent and Demolition Contractor"; S05 s.16.3(e) "signed by the Owner and the Demolition Prime Contractor" | — |
+| DEMO-012 | CORRECTED | S44 p.1: "I am the Builder/Contractor named on West Vancouver Demolition Permit Number"; "Receipts are attached (required)"; S02 p.1 "only the 'applicant' can submit" | Signer is the Builder/Contractor named on the permit (not necessarily the demolition contractor); S02 allows a Demolition Contractor applicant |
+| DEMO-013 | CONFIRMED | S45 p.1: "within 15 days of demolition of the structure or removal of concrete footings & foundations"; S05 s.16.4(a) "immediately upon completion"; s.16.5 waiver | — |
+| DEMO-016 | CONFIRMED | S37 p.1: tenure columns Owned … Co-op Housing; header "Total Number of New Units by Tenure" (copy error as noted) | — |
+| DEMO-017 | CONFIRMED | S45 p.1: "We agree NOT TO EXCAVATE footings & foundations for new building unless a permit for new building has been issued"; "use the Performance Security and levy the property taxes" | — |
+| EL-001 | CONFIRMED | S46 p.1: "Single Family / Multi Family / Commercial"; "Business Licence #: If Inter-Municipal please select"; "Is this an estimate only?" | — (S46 also prints "Site plan required showing equipment location" for heat pump/generator/AC/EV) |
+| EL-002 | CONFIRMED | S46 p.1: "Contractor's valid Business Licence must be obtained before Permit can be issued … City of North Vancouver or District of North Vancouver" | — |
+| EL-005 | CONFIRMED | S46: "A Load Calculation Form must be submitted along with application for an EV Charger"; S47 "Secondary Suite Wattage (at 65%)"; S48 p.2 "CEC 8-202(3)(a)" 100/65/40/25/10% | — |
+| EL-010 | CONFIRMED | S50 p.1: "Annual Permits require above FSR information to be completed in full"; S06 PDF p.8 "$290.00 Plus $0.96 per kVA … maximum of $1820.00" | — |
+| EL-014 | CONFIRMED | S49 p.1: "$145.00 up to 14 days / $425.00 up to 30 days"; "UNTIL THE ELECTRICAL PERMIT IS PROCESSED, FEES PAID AND GENERATOR INSPECTED"; S06 $150/$435/$1,155 | — |
+| MECH-001 | CONFIRMED | S51 p.1: "TQ#"; fixture list; "Grease Interceptor"; "Sprinkler Head (new) / (relocated)"; "Input: ,000 BTU's"; drainage SFD tick boxes and commercial metres | — |
+| MECH-002 | CONFIRMED | S51 p.1: "Schematic drawings are required for all commercial and multifamily units" | — |
+| MECH-004 | CONFIRMED | S51 p.1: "Boiler Layout, Heat Loss Calculation, Certificate of Design, Project Reference Sheet" | — |
+| MECH-005 | CONFIRMED | S51 p.1: "Contractor's valid Business Licence must be obtained before Permit can be issued"; "TQ#" | — |
+| MECH-007 | CONFIRMED | S54 p.1: "drainage permit required to call for a dampproof inspection"; p.2 §3(a) "This permit must be in place to call a damp proofing inspection" | — |
+| MECH-011 | CONFIRMED | S51 p.1: "Additional documents requirements for Geothermal Systems: P.Eng. Sched B & C, Insurance Declaration. For Ocean Systems an Environmental Coordinator approval is required" | — |
+| MECH-012 | CONFIRMED | S52 checklists 1–4 "I hereby certify that the design and installation of the ventilation system complies with the 2012 B.C. Building Code"; no DWV source requiring them | — (stays low) |
+| MECH-013 | CONFIRMED | S54 p.5 §5: "dry well approval must be obtained from the authority having jurisdiction before installation and an engineered design is required, complete with B-1, B-2 and C-B" | — |
+| SPR-002 | CONFIRMED | S51 p.1: "Any installation with more than 20 new heads or 20 new and relocated heads, must provide drawings sealed and signed by a P.Eng. along with Schedule B" | — |
+| SPR-003 | CONFIRMED | S51 p.1: "Sprinkler drawings are required for all sprinkler permits" | — |
+| BP-MFC-008 | CONFIRMED | S61 p.1: "Are you aware of any contaminated soils on the property?"; S62 PDF p.4 §2.6 "The Development Permit must be approved"; p.6 §2.17 "minimum $1,000,000 per claim"; p.7 §2.19 "monthly site reviews" | — (S61 also has a Zone field) |
+| BP-MFC-010 | CONFIRMED | S69 p.3 §D3: "Fire Department Site Plan Scale: 1/16" = 1'-0" (1:200) min. … Rollover curbs for all fire truck access routes" | — |
+| BP-MFC-015 | CONFIRMED | S57 p.1: "$175.00 for the first two hours of review. After the first two hours, each additional hour will be charged at $175.00"; "Fire Safety Plan Box" | — |
+| BP-MFC-019 | CONFIRMED | S69 p.1 §A5: "Strata Approval Letter, if applicable" | — |
+| BP-MFC-027 | CONFIRMED | S60 p.2 §B3: "Erosion and Sediment Control complete with Confirmation of Commitment by ESC Supervisor"; S69 p.2 §B22 adds "Schedule B, and DWV Insurance Coverage Form" | — |
+| BP-MFC-028 | CONFIRMED | S56 p.1: "submitted for acceptance by the Land Development Department prior to the issuance of a demolition/excavation/foundation/new construction permit"; p.3 "Traffic Report/Study completed by licensed Traffic Engineer/Planner" | — |
+| BP-MFC-042 | CONFIRMED | S16 p.2 Part D: "typically only applies to commercial and major multifamily projects … site signage requirement must be satisfied prior to a building permit being issued" | — |
+| BP-MFC-032 | CONFIRMED | S67 p.1: "BUILDING CODE AND ZONING SUMMARY SHEET … DP Adaptable Design Level … U/G Storage Garage 3.2.1.2." | — |
+| BP-MFC-034 | CONFIRMED | S41 p.1: "To be submitted at time of Building Permit application, accompanied with Design Verification Report"; S42 p.1 "Energy Standard: NECB-2011 … ASHRAE 90.1-2010 … Energy Step Code" | — |
+| BP-MFC-040 | CONFIRMED | S66 p.1: "A Building Permit will not be issued until the DCC is paid. If the amount owing is over $50,000, there is an option to pay 1/3 cash"; S69 §C4 three DCCs | — |
+| BP-MFC-043 | CORRECTED | S60 p.1 items 9, 10, 13, 14: "Schedule CP-1 … Schedule CP-3 … CP Program Project Directory … DP Compliance Letter or Confirmation of Change Letter"; S62 appendix list PDF p.8, CP-1 PDF p.9 | S62 appendix page reference p.10 → p.8/p.9 |
+| BP-MFC-044 | CONFIRMED | S69 p.2 §C1: "New developments require a unique municipal address. Prior to submitting a building permit application, email a site plan and floor plan(s)" | — |
+| BP-MFC-045 | CONFIRMED | S60 p.2 §B8 and S69 p.2 §B27: "Works and Services Agreement" | — |
+| BP-MFC-046 | CONFIRMED | S69 p.2 §C10: "must be applied for at the building permit stage … Issuance of Tree Permits will not be completed before the building permit is reviewed" | — |
+| BP-MFC-047 | CONFIRMED | S69 p.1 §A7: "DWV BC Building Code Checklist (2018)"; S60 p.1 §7 "B.C. Building Code Checklist (EGBC/AIBC)" | — |
+| BP-MFC-048 | CONFIRMED | S69 p.1 §A10: "BC Energy Step Code Part 9 Residential buildings: Design Verification Report (DWV form); BC Energy Compliance Report - Pre-construction; Energy Model Reports" | — |
+| BP-MFC-049 | CONFIRMED | S69 p.2 §C9: "Sub-trade permits are taken out after the Building Permit issuance"; §C5 DP/DVP/rezoning "approved … prior to submission for Building Permit" | — |
+| BP-TI-009 | CONFIRMED | S68 p.1: "BC BUILDING CODE CLASSIFICATION CODE SUMMARY SHEET … WASHROOM ANALYSIS … Universal Room reqd" | — |
+| GAS-001 | CONFIRMED | S62 PDF p.6 §2.15: "The District does not issue trade permits for gas which are reviewed by Technical Safety BC" | — |
+
+**Batch 2 totals:** 71 rows checked: 63 CONFIRMED, 8 CORRECTED, 0 UNSUPPORTED, 0 NEEDS-STAFF (open points stay in the existing staff questions Q-LD-2, Q-DP-1, Q-DP-7, Q-DEMO-1, Q-SFD-2, Q-MECH-3).
+
+**Focus items:**
+- *TMP "every new house":* kept. Neither S01 nor S16 is grammatically unambiguous, but Building Bylaw s.2.1 already defines a Major Construction Project as over $500,000, so S01's "all new houses and major construction projects over $500,000" most naturally covers every new house. The bylaw itself has no such rule. Medium confidence below $500k; Q-LD-2 open.
+- *Wildfire DP:* trigger (new dwelling, duplex or detached suite with habitable space; subdivision) and the s.219 Wildland Fire Management covenant exemption confirmed (S70 printed p.81). "Alteration of land" is part of the subdivision item, not a stand-alone trigger; corrected.
+- *Coach house (BF-B3.1), duplex (BF-B11, map-based), watercourse (NE13, 15 m), foreshore (NE2, 15 m):* triggers and exemptions confirmed word for word.
+- *Form-and-character / Upper Lands:* the "single detached house" exemptions in BF-D1 and UL8 apply only to the s.488(1)(e) element; corrected.
+- *Rock volume caps:* 400 m³ (< 885 m²), 600 m³ (≥ 885 m²), 800 m³ (lot consolidated after the bylaw), 45 m³ by splitting, +15% variance — confirmed (S55 PDF p.9–10).
+- *DCC timing:* "A Building Permit will not be issued until the DCC is paid" (S66) — confirmed.
+- *Demolition recycling report signer:* S44 declarant is "the Builder/Contractor named on … Demolition Permit"; corrected (not necessarily the demolition contractor).
+- *Site class (S59):* Smax for Site Class D is 1.14, not 1.2; corrected.
+
+### form-fields.md check, §7–§16 (batch 2 forms)
+
+Checked §7 (S38), §8 (S36, S37), §9 (S41, S42), §10 (S44, S45), §11 (S46–S50), §12 (S51), §13 (S16, S54, S55), §14 (S61), §15 (S66), §16 (S64, S65) against the source text (S16 p.1 also rendered). Fixes applied, marked *Verifier*:
+- §13 L4: S16 Part B gives the alternate/site supervisor only name, company (if different) and cell, and the owner name, cell, phone and email; the field list gave the alternate phone and email. Corrected.
+- §10 H12: added that the S44 declarant is the "Builder/Contractor named on" the Demolition Permit.
+- No other wrong or missing applicant fields found. Minor: S46 also prints "Site plan required showing equipment location" for heat pump/generator/AC/EV (already EL-004 via J7); S65 requires the professional seal outright, while S64 says "if applicable" (P5 lists both together).

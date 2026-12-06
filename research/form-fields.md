@@ -213,7 +213,7 @@ S45 is part of the separate-demolition application (DEMO-007). S44 is filed **af
 | H9 | Receipts attached | S44 | Required | upload | |
 | H10 | Demolition contractor: name, **business licence #**, address, postal code, phone, cell, email | S44 (and S02 without licence #) | Required | text | Add business licence # to the application's contractor block |
 | H11 | Property owner(s): name, address, postal, phone, cell, email | S44 | Required | text | Reuse |
-| H12 | Declarant name; Demolition Permit number; signature; date (solemn declaration) | S44 | Required | text, signature | Signer conflict Q-DEMO-1 |
+| H12 | Declarant name; Demolition Permit number; signature; date (solemn declaration) | S44 | Required | text, signature | Signer conflict Q-DEMO-1. *Verifier:* the declarant is "the Builder/Contractor named on West Vancouver Demolition Permit Number ___" |
 
 ## 11. Electrical permit forms (S46 general, Aug 2024; S47/S48 load calculations; S49 filming/events; S50 annual operating)
 
@@ -260,7 +260,7 @@ S16 (TMP form, June 2025) was a source in batch 1 but its fields were not listed
 | L1 | Will soil be removed or deposited outside what the BP drawings show, or deeper than 1.2 m, or with slopes steeper than 2H:1V, walls over 1.2 m, or fill on ground steeper than 15%? | S55 s.5.1 | Required for BP with site work | Y/N (+ max depth) | Yes → PRE-SOIL |
 | L2 | Is blasting or rock-breaking planned? None / blasting / rock-breaking; estimated rock volume (m³); purpose (house, garage, coach house, driveway/parking, utilities, pool, accessory, landscaping) | S55 s.5.2, 6.1–6.2 | Required for new construction | enum + number | → PRE-ROCK; compare with cap from `parcel.lot_area_m2` (400/600/800 m³) |
 | L3 | TMP project activity and address | S16 Part B | Required (TMP) | text | Pre-fill |
-| L4 | Contractor (company, address, cell, phone, email); alternate/site supervisor (company, cell, phone, email); owner (cell, phone, email) | S16 Part B | Required (TMP) | text | Reuse contacts |
+| L4 | Contractor (name, company, address, cell, phone, email); alternate/site supervisor (name, company if different, cell); owner (name, cell, phone, email). *Verifier:* corrected from rendered S16 p.1; the alternate has no phone or email line | S16 Part B | Required (TMP) | text | Reuse contacts |
 | L5 | Approximate construction start and end (month/year) | S16 Part B | Required (TMP) | month/year ×2 | |
 | L6 | Peak-period parking spaces needed; parking plan map (8.5×11) | S16 Part C.1 | Required (TMP) | integer + upload | |
 | L7 | Road/lane closure over 10 minutes needed? (No / Yes + reason) | S16 Part C.2 | Required (TMP) | Y/N + text | Yes → closure request 10 days ahead; Street Occupancy Permit (BP-ALL-018) |
