@@ -1,6 +1,6 @@
 # Sources
 
-Every document listed here was downloaded with curl from www.westvancouver.ca on **2026-12-06** and read in full with pdftotext. The local copies are in `/tmp/dwv-sources/`, a scratch directory that is not committed. The sha256 is of the file as downloaded. Codes S01–S31 are the ones cited in `requirements-matrix.md`.
+Every document in the first table was downloaded with curl from www.westvancouver.ca on **2026-12-06** and read in full with pdftotext. S32–S35 were provided by Jac instead; see the last section. The local copies are in `/tmp/dwv-sources/`, a scratch directory that is not committed. The sha256 is of the file as downloaded. Codes S01–S35 are the ones cited in `requirements-matrix.md`.
 
 | Code | Title | URL | Document date | Retrieved | sha256 |
 |---|---|---|---|---|---|
@@ -48,3 +48,14 @@ Every document listed here was downloaded with curl from www.westvancouver.ca on
 | – | Technical Safety BC – Jurisdiction page (gas and electrical delegation list) | https://www.technicalsafetybc.ca/about-us/jurisdiction | Host not reachable from this environment (proxy 403). Content known from search snippets only. |
 | – | Older Fees and Charges Bylaw 5334, 2024 (consolidated to 5378, 2025) | https://www.westvancouver.ca/sites/default/files/media/documents/5334%20FEES%20AND%20CHARGES%20BYLAW%205334%202024%20%28CONSOLIDATED%20TO%20AMENDMENT%205378%202025%29.pdf | Downloaded, then discarded as superseded (repealed by S06 s.3.1). Not used. |
 
+
+## District documents provided by Jac (2026-12-06)
+
+These four PDFs were blocked from this environment (Cloudflare 403 on the `/media/NNNN` links) and were provided by Jac on 2026-12-06 in the project files (`permit-hub/district-forms/`). They were copied to `/tmp/new-forms/` (scratch, not committed) and read in full with pdftotext; the AcroForm field list of each was also extracted with pypdf. The sha256 is of the file as provided. "Document date" is the date printed on the document; the PDF metadata dates and DWV document numbers are given because the file names do not match the printed dates.
+
+| Code | Title | Provenance | Document date | sha256 |
+|---|---|---|---|---|
+| S32 | Building Permit Application Form – Commercial & Multi-Family (p.1) and Building Permit Application Checklist – Commercial & Multi-Family Buildings (p.2) (DWV doc 4353174v2; PDF title "DWV-#4352158-v1-Building_Permit_Application_-_Commercial_&_Multi_Family_2022"). Fillable, 2 pages, legal size. File name `977c7a06-Building_Permit_Application_Form_-_Commercial_Multi-Family_2022_-_Fillable.pdf`. Probably the document behind westvancouver.ca/media/3470 (W-14, J-3). | provided by Jac 2026-12-06 | **January 2024** (printed footer "4353174v2 January 2024"; PDF created 2022-02-14, modified 2023-12-21) | `ef931710494ce21efb180fdcb5d83a3f76ad5a1ac9b3266861284f55c5fb6f25` |
+| S33 | Registered Owner's Authorization Letter (DWV doc 5552486v1; PDF title "DWV-#3913795-v1-2019_REGISTERED_OWNERS_AUTHORIZATION_LETTER"). Fillable, 1 page. File name `Registered Owner's Authorization Form May 2023.pdf`. Probably the document behind westvancouver.ca/media/1492 (W-1, J-1). | provided by Jac 2026-12-06 | **August 2022** (printed footer "5552486v1 August 2022"; PDF modified 2023-05-29, hence "May 2023" in the file name) | `4fb17aa6d12fcecf8cb70b400159d949a372c8f2511d960a0bbcbbda898d70c2` |
+| S34 | Owner's Acknowledgement for Part 3 Buildings ("Schedule B of Building Bylaw No. 4400, 2004", which is repealed) (DWV doc 3913261v1). Fillable, 1 page. File name `2019_owners_acknowledgement_form_part_3.pdf`. Probably the document behind westvancouver.ca/media/10290 (W-2, J-2). | provided by Jac 2026-12-06 | **June 2019** (printed footer "3913261v1 June 2019"; PDF created 2020-04-21) | `45d4728c239648ad61ddf2ae126712551b6000dd39234b4f67702320f77f06c5` |
+| S35 | Confirmation of Commitment Letter – Hazardous Materials ("For renovation, addition and alteration projects") (DWV doc 4345199v1; PDF title "…PI_Confirmation_of_Commitment_Letter_Hazardous_Materials_DRAFT - rev231220"). Not fillable, 1 page. File name `Confirmation of Commitment Letter Hazardous Materials 2024.pdf`. Probably the "Hazmat confirmation form (pre-1990)" at westvancouver.ca/media/3472 (J-5); not confirmed. | provided by Jac 2026-12-06 | **Updated January 1, 2024** (printed; PDF created 2023-12-20) | `e6fe9aa4bf9eefa9e5d364f43fd8ceab49a72574d7f6e4758b299f46788fe642` |
