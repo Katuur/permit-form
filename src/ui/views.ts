@@ -532,7 +532,7 @@ function personLine(p: Person | undefined): string {
 export function feeSection(ev: Evaluation): Html {
   const payable = { application: 'With the application', issuance: 'At issuance', separatePermit: 'With a separate application' } as const;
   const row = (f: FeeItem) =>
-    html`<tr><th scope="row">${f.name}${f.kind === 'deposit' ? ' (refundable deposit)' : ''} ${staffBadge(f, `f-${f.id}-${f.index ?? 0}`, (q) => fieldLabel(ev, q))}</th><td>${payable[f.payable]}</td><td class="num">${f.amount === null ? html`<span class="hint">Not estimated: ${f.reason ?? ''}</span>` : money(f.amount)}</td></tr>`;
+    html`<tr><th scope="row">${f.name}${f.kind === 'deposit' ? ' (refundable deposit)' : ''} ${staffBadge(f, `f-${f.id}-${f.index ?? 0}`, (q) => fieldLabel(ev, q))}${f.amount === null && f.reason ? html`<span class="hint fee-why">${f.reason}</span>` : ''}</th><td>${payable[f.payable]}</td><td class="num">${f.amount === null ? html`<span class="hint">Not estimated</span>` : money(f.amount)}</td></tr>`;
   const s = ev.feeSummary;
   return html`<section class="block" aria-labelledby="fees-h" id="fees"><h2 id="fees-h">Fee estimate <span class="pill warn">Estimate</span></h2>
     <p class="callout warn" id="fee-label">${FEE_ESTIMATE_LABEL}</p>

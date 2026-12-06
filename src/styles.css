@@ -228,7 +228,8 @@ ul.plain { padding-left: 20px; margin: 4px 0; }
 .tablewrap { overflow-x: auto; }
 table.fees { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 12px; }
 table.fees th, table.fees td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-table.fees th[scope=row] { font-weight: 400; }
+table.fees th[scope=row] { font-weight: 400; width: 55%; }
+table.fees .fee-why { display: block; font-size: 14px; margin-top: 4px; }
 table.fees .num { text-align: right; white-space: nowrap; }
 .feesum { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; margin: 12px 0; }
 .feesum div { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
