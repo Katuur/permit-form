@@ -6,6 +6,7 @@
  *   data-action="..."                  buttons
  */
 import type {
+  Answers,
   DocumentItem,
   Evaluation,
   FeeItem,
@@ -20,7 +21,7 @@ import type {
 import { FEE_ESTIMATE_LABEL, PERMIT_TYPES } from '../rules/contract';
 import type { AddressMatch, ParcelCandidate } from '../data/parcels';
 import { attr, html, raw, type Html } from './html';
-import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, specFor, type FieldSpec, type StepId } from './fields';
+import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, isUnsureFollowUp, specFor, specIn, type FieldSpec, type StepId } from './fields';
 import {
   DEPARTMENT_LABELS,
   GATE_LABELS,
@@ -41,7 +42,10 @@ export interface ViewModel {
   compiled: Compiled;
   uploads: UploadedFile[];
   uploadErrors: Record<string, string[]>;
+  /** Live problems on the current step (inline messages). */
   problems: Problem[];
+  /** Error summary, frozen at the last Continue or Download (GOV.UK pattern). */
+  summary: Problem[];
   /** Address search UI state. */
   search: { matches: AddressMatch[]; active: number; open: boolean; status: string; loading: boolean; indexFailed: boolean };
   candidates: ParcelCandidate[] | null;
@@ -51,13 +55,13 @@ export interface ViewModel {
 
 // ------------------------------------------------------------------ small parts
 
+// Source tags are a visual aid only (explained in the side-panel legend), so they stay out of
+// labels' accessible names.
 const srcTag = (src: 'form' | 'new') =>
-  src === 'form'
-    ? html`<span class="src form" title="On the District's current paper application form">DWV form</span>`
-    : html`<span class="src new" title="New in the online form">New</span>`;
+  src === 'form' ? html`<span class="src form" aria-hidden="true">DWV form</span>` : html`<span class="src new" aria-hidden="true">New</span>`;
 
 function errMsg(id: string, msg: string | undefined): Html {
-  return msg ? html`<p class="errmsg" id="${id}-err"><span class="sr">Error: </span>${msg}</p>` : raw('');
+  return msg ? html`<p class="errmsg" id="${id}-err"><span aria-hidden="true">! </span><span class="sr">Error: </span>${msg}</p>` : raw('');
 }
 
 function describedBy(...ids: (string | false | null | undefined)[]): Html {
@@ -73,6 +77,8 @@ interface TextOpts {
   type?: string;
   hint?: string;
   optional?: boolean;
+  /** Not required on its own, but not marked "(optional)" either (e.g. one of two phone numbers). */
+  hideOptional?: boolean;
   autocomplete?: string;
   inputmode?: string;
   src?: 'form' | 'new';
@@ -84,52 +90,88 @@ function textInput(id: string, path: string, label: string, value: string | unde
   const hintId = o.hint ? `${id}-hint` : null;
   const errId = o.error ? `${id}-err` : null;
   return html`<div class="f${o.error ? ' invalid' : ''}">
-    <label for="${id}">${label}${o.optional ? html` <span class="opt-tag">(optional)</span>` : ''} ${srcTag(o.src ?? 'form')}</label>
+    <label for="${id}">${label}${o.optional && !o.hideOptional ? html` <span class="opt-tag">(optional)</span>` : ''} ${srcTag(o.src ?? 'form')}</label>
     ${o.hint ? html`<div class="hint" id="${hintId}">${o.hint}</div>` : ''}
     ${errMsg(id, o.error)}
     <input type="${o.type ?? 'text'}" id="${id}" data-path="${path}" value="${value ?? ''}" autocomplete="${o.autocomplete ?? 'off'}"${attr('inputmode', o.inputmode, o.inputmode)}${attr('maxlength', o.maxlength, o.maxlength)}${attr('aria-required', !o.optional, 'true')}${attr('aria-invalid', o.error, 'true')}${describedBy(hintId, errId)}>
   </div>`;
 }
 
-function personFields(prefix: string, path: string, p: Person | undefined, vm: ViewModel, o: { required?: boolean; address?: boolean; company?: boolean } = {}): Html {
+interface PersonOpts {
+  required?: boolean;
+  address?: boolean;
+  company?: boolean;
+  /** The mailing address is required (applicant who is not the owner). */
+  addressRequired?: boolean;
+  /** Autofill tokens for the person using the form (WCAG 1.3.5); everyone else gets autocomplete off. */
+  self?: boolean;
+}
+
+function personFields(prefix: string, path: string, p: Person | undefined, vm: ViewModel, o: PersonOpts = {}): Html {
   const val = (k: keyof Person) => (p?.[k] as string | undefined) ?? '';
   const opt = !o.required;
+  // Test build: testers are told not to enter real information, but the tokens are the production ones.
+  const ac = (token: string) => (o.self ? token : 'off');
+  const phoneErr = problemFor(vm, `${prefix}-phone`);
+  const phones = o.required
+    ? html`<fieldset class="qset phones${phoneErr ? ' invalid' : ''}" id="${prefix}-phones" aria-describedby="${prefix}-phones-hint${phoneErr ? ` ${prefix}-phone-err` : ''}">
+        <legend class="q">Phone</legend>
+        <div class="hint" id="${prefix}-phones-hint">Enter at least one phone number.</div>
+        ${errMsg(`${prefix}-phone`, phoneErr)}
+        <div class="row">
+          ${textInput(`${prefix}-phone`, `${path}.phone`, 'Phone', val('phone'), { type: 'tel', optional: true, hideOptional: true, autocomplete: ac('tel') })}
+          ${textInput(`${prefix}-cell`, `${path}.cell`, 'Cell', val('cell'), { type: 'tel', optional: true, hideOptional: true, autocomplete: ac('mobile tel') })}
+        </div>
+      </fieldset>`
+    : html`<div class="row">
+        ${textInput(`${prefix}-phone`, `${path}.phone`, 'Phone', val('phone'), { type: 'tel', optional: true, autocomplete: ac('tel') })}
+        ${textInput(`${prefix}-cell`, `${path}.cell`, 'Cell', val('cell'), { type: 'tel', optional: true, autocomplete: ac('mobile tel') })}
+      </div>`;
   return html`<div class="row">
-      ${textInput(`${prefix}-name`, `${path}.name`, 'Full name', val('name'), { optional: opt, autocomplete: 'off', error: problemFor(vm, `${prefix}-name`) })}
-      ${o.company !== false ? textInput(`${prefix}-company`, `${path}.company`, 'Company', val('company'), { optional: true }) : ''}
+      ${textInput(`${prefix}-name`, `${path}.name`, 'Full name', val('name'), { optional: opt, autocomplete: ac('name'), error: problemFor(vm, `${prefix}-name`) })}
+      ${o.company !== false ? textInput(`${prefix}-company`, `${path}.company`, 'Company', val('company'), { optional: true, autocomplete: ac('organization') }) : ''}
     </div>
     <div class="row">
-      ${textInput(`${prefix}-email`, `${path}.email`, 'Email', val('email'), { type: 'email', optional: opt, error: problemFor(vm, `${prefix}-email`) })}
-      ${textInput(`${prefix}-phone`, `${path}.phone`, 'Phone', val('phone'), { type: 'tel', optional: true, error: problemFor(vm, `${prefix}-phone`) })}
-      ${textInput(`${prefix}-cell`, `${path}.cell`, 'Cell', val('cell'), { type: 'tel', optional: true })}
+      ${textInput(`${prefix}-email`, `${path}.email`, 'Email', val('email'), { type: 'email', optional: opt, autocomplete: ac('email'), error: problemFor(vm, `${prefix}-email`) })}
     </div>
+    ${phones}
     ${o.address !== false
       ? html`<div class="row">
-          ${textInput(`${prefix}-address`, `${path}.address`, 'Mailing address', val('address'), { optional: true, error: problemFor(vm, `${prefix}-address`) })}
-          ${textInput(`${prefix}-postal`, `${path}.postal_code`, 'Postal code', val('postal_code'), { optional: true })}
+          ${textInput(`${prefix}-address`, `${path}.address`, 'Mailing address', val('address'), {
+            optional: !o.addressRequired,
+            autocomplete: ac('street-address'),
+            hint: o.addressRequired ? "Needed because you are not the owner: the owners' authorization letter names you and your address." : undefined,
+            error: problemFor(vm, `${prefix}-address`),
+          })}
+          ${textInput(`${prefix}-postal`, `${path}.postal_code`, 'Postal code', val('postal_code'), { optional: true, autocomplete: ac('postal-code') })}
         </div>`
       : ''}`;
 }
 
+/**
+ * "Staff to confirm" toggletip (a disclosure button and a panel that stays
+ * open until Escape, an outside click or focus leaving it; app.ts keeps the
+ * open state). The text is for applicants: internal row and question ids are
+ * kept out of it and stay in data attributes and in the package manifest.
+ */
 function staffBadge(item: Traceable, key: string, labelFor: (f: QuestionField) => string): Html {
   if (!item.staffToConfirm) return raw('');
   const id = `tip-${domId(key)}`;
-  const qs = item.questionIds.length ? item.questionIds.join(', ') : 'none listed';
   const unsure = item.unsureAnswers.map(labelFor);
-  return html`<span class="tt"><button type="button" class="badge staff" data-action="tip" aria-describedby="${id}"><span aria-hidden="true">?</span> Staff to confirm</button><span role="tooltip" class="tip" id="${id}">District staff need to confirm whether this applies. Open staff questions: ${qs}.${
-    unsure.length ? html` Answers you were not sure about: ${unsure.join('; ')}.` : ''
-  } Rows: ${item.rowIds.join(', ')}.</span></span>`;
+  return html`<span class="tt" data-rows="${item.rowIds.join(' ')}" data-questions="${item.questionIds.join(' ')}"><button type="button" class="badge staff" data-action="tip" aria-expanded="false" aria-controls="${id}"><span aria-hidden="true">?</span> Staff to confirm</button><span class="tip" id="${id}" hidden>District staff will check whether this applies to your project. You don't need to do anything now.${
+    unsure.length ? html` You answered “Not sure” to: ${unsure.join('; ')}.` : ''
+  }</span></span>`;
 }
 
-function fieldLabel(ev: Evaluation, f: QuestionField): string {
-  return specFor(f).label ?? ev.questions.find((q) => q.field === f)?.prompt ?? String(f);
+function fieldLabel(ev: Evaluation, f: QuestionField, v: Answers = {}): string {
+  return specIn(f, v).label ?? ev.questions.find((q) => q.field === f)?.prompt ?? String(f);
 }
 
 // ------------------------------------------------------------------ question controls
 
 function questionControl(q: QuestionItem, vm: ViewModel): Html {
   const { field } = q;
-  const spec = specFor(field);
+  const spec = specIn(field, vm.draft.values);
   const label = spec.label ?? q.prompt;
   const value = vm.draft.values[field];
   const error = problemFor(vm, field);
@@ -137,7 +179,8 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
   const errId = error ? `q-${field}-err` : null;
   const src = srcTag(spec.src);
   const hint = spec.hint ? html`<div class="hint" id="${hintId}">${spec.hint}</div>` : '';
-  const optTag = spec.optional ? html` <span class="opt-tag">(optional)</span>` : '';
+  const unsureParent = isUnsureFollowUp(field, vm.draft.values);
+  const optTag = spec.optional || unsureParent ? html` <span class="opt-tag">(optional)</span>` : '';
 
   if (spec.kind === 'yn' || spec.kind === 'choice') {
     const options: { value: string; label: string }[] =
@@ -171,10 +214,11 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
   }
   if (spec.kind === 'number' || spec.kind === 'text') {
     const shown = spec.kind === 'number' ? (vm.draft.badNumbers[field] ?? (value === undefined ? '' : String(value))) : ((value as string | undefined) ?? '');
+    const unsureHint = unsureParent ? html`<div class="hint" id="q-${field}-unsure">You answered “Not sure” above, so you can leave this blank. Staff will ask you later.</div>` : '';
     return html`<div class="f${error ? ' invalid' : ''}" id="qf-${field}">
       <label for="q-${field}">${label}${optTag} ${src}</label>
-      ${hint}${errMsg(`q-${field}`, error)}
-      <input type="text" id="q-${field}" data-field="${field}" data-kind="${spec.kind}" value="${shown}" autocomplete="off"${attr('inputmode', spec.kind === 'number', spec.integer ? 'numeric' : 'decimal')}${attr('aria-required', !spec.optional, 'true')}${attr('aria-invalid', error, 'true')}${describedBy(hintId, errId)}>
+      ${hint}${unsureHint}${errMsg(`q-${field}`, error)}
+      <input type="text" id="q-${field}" data-field="${field}" data-kind="${spec.kind}" value="${shown}" autocomplete="off"${attr('inputmode', spec.kind === 'number', spec.integer ? 'numeric' : 'decimal')}${attr('aria-required', !spec.optional && !unsureParent, 'true')}${attr('aria-invalid', error, 'true')}${describedBy(hintId, unsureParent && `q-${field}-unsure`, errId)}>
     </div>`;
   }
   if (spec.kind === 'check') {
@@ -187,13 +231,16 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
     const m = (vm.draft.values.mech ?? {}) as Record<string, unknown>;
     return html`<fieldset class="qset" id="qf-${field}"${describedBy(hintId)}>
       <legend class="q">${label}${optTag} ${src}</legend>${hint}
-      <div class="row">${MECH_FIELDS.map((mf) =>
-        mf.kind === 'check'
-          ? html`<label class="check"><input type="checkbox" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="check"${attr('checked', m[mf.key] === true)}><span>${mf.label}</span></label>`
-          : html`<div class="f"><label for="mech-${mf.key}">${mf.label}</label><input type="text" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="${mf.kind}" inputmode="decimal" autocomplete="off" value="${
-              Array.isArray(m[mf.key]) ? (m[mf.key] as number[]).join(', ') : m[mf.key] === undefined ? '' : String(m[mf.key])
-            }"></div>`,
-      )}</div>
+      <div class="row">${MECH_FIELDS.map((mf) => {
+        if (mf.kind === 'check') {
+          return html`<label class="check"><input type="checkbox" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="check"${attr('checked', m[mf.key] === true)}><span>${mf.label}</span></label>`;
+        }
+        const bad = vm.draft.badNumbers[`mech.${mf.key}`];
+        const err = problemFor(vm, `mech.${mf.key}`);
+        const shown = bad ?? (Array.isArray(m[mf.key]) ? (m[mf.key] as number[]).join('; ') : m[mf.key] === undefined ? '' : String(m[mf.key]));
+        const hintM = mf.hint ? html`<div class="hint" id="mech-${mf.key}-hint">${mf.hint}</div>` : '';
+        return html`<div class="f${err ? ' invalid' : ''}"><label for="mech-${mf.key}">${mf.label}</label>${hintM}${errMsg(`mech-${mf.key}`, err)}<input type="text" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="${mf.kind}" inputmode="decimal" autocomplete="off" value="${shown}"${attr('aria-invalid', err, 'true')}${describedBy(mf.hint && `mech-${mf.key}-hint`, err && `mech-${mf.key}-err`)}></div>`;
+      })}</div>
     </fieldset>`;
   }
   return raw('');
@@ -218,6 +265,11 @@ function flag(kind: 'warn' | 'info' | 'good', icon: string, text: string): Html 
   return html`<span class="flag ${kind}"><span aria-hidden="true">${icon}</span> ${text}</span>`;
 }
 
+/** Only https links from the data are rendered (a stored parcel could carry any scheme). */
+function safeHttps(url: string | null): boolean {
+  return typeof url === 'string' && /^https:\/\//i.test(url);
+}
+
 export function propertyCard(p: Parcel, dataAsOf: string | null): Html {
   const flags: Html[] = [];
   if (p.wildfire_dpa) flags.push(flag('warn', '▲', 'Wildfire hazard development permit area'));
@@ -231,12 +283,12 @@ export function propertyCard(p: Parcel, dataAsOf: string | null): Html {
   return html`<section class="propcard" aria-labelledby="propcard-h" id="propcard">
     <h2 id="propcard-h">${p.address_label}</h2>
     <dl class="prop">
-      <div><dt>Zone</dt><dd>${p.zone_bylaw_url ? html`<a href="${p.zone_bylaw_url}" target="_blank" rel="noopener">${p.zone ?? 'Bylaw'}<span class="sr"> zoning bylaw (opens in a new tab)</span></a>` : (p.zone ?? 'Not recorded')}${p.zoning_class ? html` · ${p.zoning_class}` : ''}</dd></div>
+      <div><dt>Zone</dt><dd>${safeHttps(p.zone_bylaw_url) ? html`<a href="${p.zone_bylaw_url}" target="_blank" rel="noopener">${p.zone ?? 'Zoning'} zoning rules<span class="sr"> (opens in a new tab)</span></a>` : (p.zone ?? 'Not recorded')}${p.zoning_class ? html` · ${p.zoning_class}` : ''}</dd></div>
       <div><dt>Lot area</dt><dd class="tabnum">${lot}</dd></div>
       <div><dt>Year built</dt><dd class="tabnum">${p.year_built ?? 'Not in the District record'}</dd></div>
-      <div><dt>PID</dt><dd class="tabnum">${p.pid ?? '–'}</dd></div>
+      <div><dt>Parcel ID (PID)</dt><dd class="tabnum">${p.pid ?? '–'}</dd></div>
       <div><dt>Postal code</dt><dd>${p.postal_code ?? '–'}</dd></div>
-      <div><dt>OCP designation</dt><dd>${p.ocp_designation ?? '–'}</dd></div>
+      <div><dt>Community plan designation</dt><dd>${p.ocp_designation ?? '–'}</dd></div>
       <div><dt>Current use</dt><dd>${p.actual_use ?? '–'}</dd></div>
       <div><dt>Strata</dt><dd>${p.is_strata_unit ? 'Yes, strata lot' : 'No'}</dd></div>
     </dl>
@@ -255,7 +307,7 @@ function vProperty(vm: ViewModel): Html {
   const activeId = s.open && s.matches[s.active] ? `addr-opt-${s.active}` : '';
   const combobox = html`<div class="f combo${err ? ' invalid' : ''}">
       <label for="address-search">Property address ${srcTag('form')}</label>
-      <div class="hint" id="address-search-hint">Start typing the street number and name, for example 4230 Rockridge Cres. For a unit, type it first: 203-215 14th Street.</div>
+      <div class="hint" id="address-search-hint">Start typing the street number and name, for example 4230 Rockridge Cres. For a unit, type it first: 203-215 14th Street. Use the up and down arrow keys to choose an address from the list, then press Enter.</div>
       ${errMsg('address-search', err)}
       <input type="text" id="address-search" role="combobox" aria-autocomplete="list" aria-controls="${listId}" aria-expanded="${s.open && s.matches.length ? 'true' : 'false'}"${attr('aria-activedescendant', activeId, activeId)} data-action="address-input" value="${a.query}" autocomplete="off" spellcheck="false" aria-required="true"${attr('aria-invalid', err, 'true')}${describedBy('address-search-hint', 'address-status', err && 'address-search-err')}${attr('disabled', vm.search.indexFailed)}>
       <ul class="listbox" id="${listId}" role="listbox" aria-label="Matching addresses"${attr('hidden', !(s.open && s.matches.length))}>
@@ -269,7 +321,7 @@ function vProperty(vm: ViewModel): Html {
   let body: Html;
   if (a.manual) {
     body = html`<fieldset class="sect" id="manual-address"><legend>Enter the address yourself</legend>
-      <div class="callout info">We could not match this address to a District parcel. You can still apply: staff will confirm the zoning and legal description at pre-screen, and we will ask a few questions the map data would normally answer.</div>
+      <div class="callout info">We could not match this address to a District parcel. You can still apply: staff will confirm the zoning and legal description when they first check your application, and we will ask a few questions the map data would normally answer.</div>
       <div class="row">${textInput('manual-street', 'address.manualStreet', 'Street address', a.manualStreet, { error: problemFor(vm, 'manual-street'), autocomplete: 'street-address' })}</div>
       <div class="row">${textInput('manual-unit', 'address.manualUnit', 'Unit or suite', a.manualUnit, { optional: true })}${textInput('manual-postal', 'address.manualPostal', 'Postal code', a.manualPostal, { optional: true, autocomplete: 'postal-code' })}</div>
       <p><button type="button" class="btn link" data-action="manual-off">Search the address list again</button></p>
@@ -292,7 +344,7 @@ function vProperty(vm: ViewModel): Html {
       <p><button type="button" class="btn link" id="manual-on" data-action="manual-on">I can't find the address</button></p>`;
   }
   return html`<p class="lede">Start with the property address. We look up the zoning and anything about the lot that changes what you need to submit.</p>
-    <fieldset class="sect"><legend>Property</legend>${a.manual ? '' : combobox}${body}</fieldset>`;
+    <div class="sect">${a.manual ? '' : combobox}${body}</div>`;
 }
 
 // ------------------------------------------------------------------ people step
@@ -306,19 +358,19 @@ function vPeople(vm: ViewModel): Html {
   const kinds: [OwnerKind, string][] = [['person', 'A person'], ['company', 'A company'], ['strata', 'A strata corporation']];
   return html`<p class="lede">Tell us who is applying and who owns the property. The District sends updates and inspection notices to the applicant.</p>
   <fieldset class="sect"><legend>Applicant</legend>
-    <fieldset class="qset${roleErr ? ' invalid' : ''}" id="applicant_role"${describedBy(roleErr && 'applicant_role-err')}>
+    <fieldset class="qset${roleErr ? ' invalid' : ''}" id="applicant_role"${describedBy('applicant_role-hint', roleErr && 'applicant_role-err')}>
       <legend class="q">I am applying as the ${srcTag('form')}</legend>
+      <div class="hint" id="applicant_role-hint">Tenants can apply only for work in commercial, multi-family, institutional or industrial buildings, or for a tenant improvement.</div>
       ${errMsg('applicant_role', roleErr)}
       <div class="opts">${(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).map(
         (r, i) => html`<label class="opt"><input type="radio" name="applicant_role" id="applicant_role-${i}" data-path="values.applicant_role" value="${r}"${attr('checked', v.applicant_role === r)}>${ROLE_LABELS[r]}</label>`,
       )}</div>
-      <div class="hint">Tenants can apply for commercial and multi-family buildings only.</div>
     </fieldset>
-    ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true })}
-    ${notOwner ? html`<div class="callout info">Because you are not the registered owner, every owner must sign a Registered Owner's Authorization letter. You will upload it on the Documents step.</div>` : ''}
+    ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true, self: true, addressRequired: !!notOwner })}
+    ${notOwner ? html`<div class="callout info">Because you are not the registered owner, every owner must sign a Registered Owner's Authorization Letter. You will upload it on the Documents step.</div>` : ''}
   </fieldset>
   <fieldset class="sect" id="owners"><legend>Registered owners</legend>
-    <p class="hint">List every owner shown on the land title. All registered owners must sign the owner's authorization.</p>
+    <p class="hint">List every owner shown on the land title. If someone else is applying, every owner signs the Registered Owner's Authorization Letter.</p>
     ${vm.draft.owners.map(
       (o, i) => html`<fieldset class="owner" id="owner-${i}"><legend>Owner ${i + 1}</legend>
         <fieldset class="qset"><legend class="q">This owner is</legend><div class="opts">${kinds.map(
@@ -348,21 +400,13 @@ function vPeople(vm: ViewModel): Html {
     ${personFields('site_contact', 'values.site_contact', v.site_contact, vm, { address: false, company: false })}
     <div class="row">
       ${textInput('inspection_email', 'values.inspection_email', 'Email for inspection notices', v.inspection_email, { type: 'email', optional: true, hint: 'If different from the applicant.', error: problemFor(vm, 'inspection_email') })}
-      ${textInput('mydistrict_access_code', 'values.mydistrict_access_code', 'MyDistrict access code', v.mydistrict_access_code, {
-        optional: true,
-        inputmode: 'numeric',
-        maxlength: 6,
-        type: 'password',
-        hint: '4 to 6 digits, used to view permit status and book inspections online. Treated like a PIN: it is never saved in your draft or shown again.',
-        error: problemFor(vm, 'mydistrict_access_code'),
-      })}
     </div>
   </fieldset>`;
 }
 
 // ------------------------------------------------------------------ project & scope
 
-function warningList(ws: WarningItem[], ev: Evaluation, title: string, id: string): Html {
+function warningList(ws: WarningItem[], ev: Evaluation, title: string, id: string, v: Answers = {}): Html {
   if (!ws.length) return raw('');
   const sev = { stop: 'Stop', warning: 'Important', info: 'Good to know' } as const;
   const cls = { stop: 'bad', warning: 'warn', info: 'info' } as const;
@@ -370,7 +414,7 @@ function warningList(ws: WarningItem[], ev: Evaluation, title: string, id: strin
   return html`<section class="warnings" aria-labelledby="${id}"><h2 id="${id}">${title}</h2><ul class="wlist">${[...ws]
     .sort((a, b) => order[a.severity] - order[b.severity])
     .map(
-      (w) => html`<li class="callout ${cls[w.severity]}" id="warn-${w.id}" tabindex="-1"><b>${sev[w.severity]}:</b> ${w.message} ${staffBadge(w, `w-${w.id}`, (f) => fieldLabel(ev, f))}</li>`,
+      (w) => html`<li class="callout ${cls[w.severity]}" id="warn-${w.id}" tabindex="-1"><b>${sev[w.severity]}:</b> ${w.message} ${staffBadge(w, `w-${w.id}`, (f) => fieldLabel(ev, f, v))}</li>`,
     )}</ul></section>`;
 }
 
@@ -396,15 +440,15 @@ function vProject(vm: ViewModel): Html {
     </div>
   </fieldset>
   ${questionSections('project', vm)}
-  <div id="project-warnings" aria-live="polite">${warningList(ev.warnings.filter((w) => w.severity !== 'info'), ev, 'Check before you continue', 'project-warn-h')}</div>`;
+  <div id="project-warnings">${warningList(ev.warnings.filter((w) => w.severity !== 'info'), ev, 'Check before you continue', 'project-warn-h', v)}</div>`;
 }
 
 function vScope(vm: ViewModel): Html {
   const ev = vm.compiled.evaluation;
   const qs = questionSections('scope', vm);
-  return html`<p class="lede">Each answer can add or remove a requirement; the panel ${raw('<span class="wide-only">on the right</span><span class="narrow-only">below</span>')} updates as you go. Choose “Not sure” if you don't know: District staff will confirm.</p>
+  return html`<p class="lede">Each answer can add or remove a requirement; the panel ${raw('<span class="wide-only">on the right</span><span class="narrow-only">below</span>')} updates as you go. Where you see “Not sure”, you can choose it if you don't know: District staff will confirm.</p>
   ${qs.value.trim() ? qs : html`<p class="callout info">No further questions for this permit. Continue to see the documents you need.</p>`}
-  <div id="scope-warnings" aria-live="polite">${warningList(ev.warnings, ev, 'Things to know about your project', 'scope-warn-h')}</div>`;
+  <div id="scope-warnings">${warningList(ev.warnings, ev, 'Things to know about your project', 'scope-warn-h', vm.draft.values)}</div>`;
 }
 
 // ------------------------------------------------------------------ documents
@@ -426,7 +470,7 @@ function permitsSection(ev: Evaluation): Html {
 function prerequisitesSection(ev: Evaluation): Html {
   if (!ev.prerequisites.length) return raw('');
   return html`<section class="block" aria-labelledby="pre-h"><h2 id="pre-h">Approvals needed first</h2>
-    <p class="hint">These are separate approvals. The building review waits for the ones marked “before you apply”; the permit cannot be issued without the others.</p>
+    <p class="hint">You need these separate approvals too. We won't review your building plans until the ones marked “Must be approved before you apply” are done. The permit can't be issued until the others are done.</p>
     <ul class="cards" id="prereq-list">${ev.prerequisites.map(
       (p) => html`<li class="item gate" id="pre-${p.id}"><div><b>${p.name}</b> <span class="pill ${p.status === 'obtained' ? 'good' : 'warn'}">${p.status === 'obtained' ? '✓ You have this' : 'Required'}</span> ${staffBadge(p, `pre-${p.id}`, (f) => fieldLabel(ev, f))}</div>
         <div class="why">${p.why}</div>
@@ -494,9 +538,9 @@ function vDocuments(vm: ViewModel): Html {
 
 // ------------------------------------------------------------------ review
 
-function fmtAnswer(f: QuestionField, value: unknown, ev: Evaluation): string {
+function fmtAnswer(f: QuestionField, value: unknown, ev: Evaluation, v: Answers): string {
   if (value === undefined) return 'Not answered';
-  const spec: FieldSpec = specFor(f);
+  const spec: FieldSpec = specIn(f, v);
   if (spec.kind === 'yn') return value === 'yes' ? 'Yes' : value === 'no' ? 'No' : 'Not sure';
   if (spec.kind === 'check') return value ? 'Confirmed' : 'Not confirmed';
   if (f === 'approvals_in_hand') {
@@ -532,12 +576,12 @@ function personLine(p: Person | undefined): string {
 export function feeSection(ev: Evaluation): Html {
   const payable = { application: 'With the application', issuance: 'At issuance', separatePermit: 'With a separate application' } as const;
   const row = (f: FeeItem) =>
-    html`<tr><th scope="row">${f.name}${f.kind === 'deposit' ? ' (refundable deposit)' : ''} ${staffBadge(f, `f-${f.id}-${f.index ?? 0}`, (q) => fieldLabel(ev, q))}${f.amount === null && f.reason ? html`<span class="hint fee-why">${f.reason}</span>` : ''}</th><td>${payable[f.payable]}</td><td class="num">${f.amount === null ? html`<span class="hint">Not estimated</span>` : money(f.amount)}</td></tr>`;
+    html`<tr><th scope="row">${f.name}${f.kind === 'deposit' ? ' (refundable deposit)' : ''} ${staffBadge(f, `f-${f.id}-${f.index ?? 0}`, (q) => fieldLabel(ev, q))}${f.id === 'F-BP-2' ? html`<span class="hint fee-why">Credited against the permit fee at issuance? Not confirmed by the District.</span>` : ''}${f.amount === null && f.reason ? html`<span class="hint fee-why">${f.reason}</span>` : ''}</th><td>${payable[f.payable]}</td><td class="num">${f.amount === null ? html`<span class="hint">Not estimated</span>` : money(f.amount)}</td></tr>`;
   const s = ev.feeSummary;
   return html`<section class="block" aria-labelledby="fees-h" id="fees"><h2 id="fees-h">Fee estimate <span class="pill warn">Estimate</span></h2>
     <p class="callout warn" id="fee-label">${FEE_ESTIMATE_LABEL}</p>
     ${ev.fees.length
-      ? html`<div class="tablewrap" role="region" aria-labelledby="fees-h" tabindex="0"><table class="fees"><caption class="sr">Estimated fees and deposits</caption>
+      ? html`<div class="tablewrap" role="region" aria-label="Fee table (scrolls sideways)" tabindex="0"><table class="fees"><caption class="sr">Estimated fees and deposits</caption>
         <thead><tr><th scope="col">Fee</th><th scope="col">When paid</th><th scope="col" class="num">Estimated amount</th></tr></thead>
         <tbody>${ev.fees.map(row)}</tbody></table></div>
         <dl class="feesum">
@@ -546,6 +590,7 @@ export function feeSection(ev: Evaluation): Html {
           <div><dt>Estimated deposits</dt><dd class="tabnum">${money(s.deposits)}</dd></div>
           <div><dt>Estimated fees for separate approvals</dt><dd class="tabnum">${money(s.separatePermits)}</dd></div>
         </dl>
+        ${ev.fees.some((f) => f.id === 'F-BP-2') ? html`<p class="hint" id="fee-credit-note">If the District credits the application fee against the permit fee, the amount due at issuance will be lower than shown.</p>` : ''}
         ${s.unpriced ? html`<p class="hint">${plural(s.unpriced, 'line')} could not be estimated from your answers.</p>` : ''}`
       : html`<p>No fees to estimate yet.</p>`}
   </section>`;
@@ -589,14 +634,13 @@ function vReview(vm: ViewModel): Html {
       ['Contractor', personLine(v.contractor)],
       ['Site contact', personLine(v.site_contact)],
       ['Inspection notices', v.inspection_email],
-      ['MyDistrict access code', v.mydistrict_access_code ? 'Entered (not shown)' : null],
     ])}
     ${sumGroup('Project', 2, [
       ['Permit', v.permit ? PERMIT_LABELS[v.permit] : 'Not chosen'],
       ['Description', v.description],
-      ...qs.filter((q) => specFor(q.field).step === 'project').map((q): [string, string] => [fieldLabel(ev, q.field), fmtAnswer(q.field, vm.compiled.answers[q.field], ev)]),
+      ...qs.filter((q) => specFor(q.field).step === 'project').map((q): [string, string] => [fieldLabel(ev, q.field, v), fmtAnswer(q.field, vm.compiled.answers[q.field], ev, v)]),
     ])}
-    ${sumGroup('Scope of work', 3, qs.filter((q) => specFor(q.field).step === 'scope').map((q): [string, string] => [fieldLabel(ev, q.field), fmtAnswer(q.field, vm.compiled.answers[q.field], ev)]))}
+    ${sumGroup('Scope of work', 3, qs.filter((q) => specFor(q.field).step === 'scope').map((q): [string, string] => [fieldLabel(ev, q.field, v), fmtAnswer(q.field, vm.compiled.answers[q.field], ev, v)]))}
     ${sumGroup('Documents', 4, ev.documents.filter((x) => x.when !== 'beforeInspection').map((x): [string, string] => {
       const n = vm.uploads.filter((u) => u.requirementId === x.id).length;
       return [x.name, n ? plural(n, 'file') : x.when === 'application' ? 'Missing' : 'Later'];
@@ -606,20 +650,21 @@ function vReview(vm: ViewModel): Html {
   ${prerequisitesSection(ev)}
   <section class="block" aria-labelledby="dept-h"><h2 id="dept-h">Who will review it</h2>
     <ul class="depts">${ev.departments.map((x) => html`<li class="dept">${x.name}</li>`)}</ul>
-    <p class="hint">Suggested from your answers; the permit clerk confirms the routing at pre-screen.</p>
+    <p class="hint">Based on your answers. A permit clerk will confirm which departments review it when they first check your application.</p>
   </section>
   ${feeSection(ev)}
-  ${warningList(ev.warnings, ev, 'Things to know', 'review-warn-h')}
+  ${warningList(ev.warnings, ev, 'Things to know', 'review-warn-h', v)}
   ${nextStepsSection(ev)}
   <fieldset class="sect decl"><legend>Declaration</legend>
-    <ul class="plain hint"><li>The permit application fee is non-refundable.</li><li>This application is void if a permit is not obtained within 6 months of the date of application.</li>
-    <li>Personal information is collected under the Freedom of Information and Protection of Privacy Act to process this application. Questions: Legislative Services, 604-921-3497.</li></ul>
+    <ul class="plain hint"><li>The permit application fee is non-refundable.</li><li>If the permit is not issued within 6 months of applying, this application expires.</li>
+    <li>We collect your personal information only to process this application, as allowed by BC's privacy law (the Freedom of Information and Protection of Privacy Act, FOIPPA). Questions: Legislative Services, 604-921-3497.</li></ul>
     <div class="f${truthErr ? ' invalid' : ''}">${errMsg('decl-truthful', truthErr)}
-      <label class="check"><input type="checkbox" id="decl-truthful" data-path="declaration.truthful"${attr('checked', d.declaration.truthful)} aria-required="true"${attr('aria-invalid', truthErr, 'true')}${describedBy(truthErr && 'decl-truthful-err')}><span>The information in this application is true and complete, and it is made with the knowledge and consent of all registered owners. ${srcTag('form')}</span></label></div>
+      <label class="check"><input type="checkbox" id="decl-truthful" data-path="declaration.truthful"${attr('checked', d.declaration.truthful)} aria-required="true"${attr('aria-invalid', truthErr, 'true')}${describedBy(truthErr && 'decl-truthful-err')}><span>Everything in this application is true and complete. All registered owners know about this application and agree to it. ${srcTag('form')}</span></label></div>
     <div class="row">${textInput('decl-signature', 'declaration.signature', 'Type your full name as your signature', d.declaration.signature, { error: sigErr, hint: 'Owners still sign the authorization letters themselves.' })}</div>
   </fieldset>
   <section class="block download" aria-labelledby="dl-h"><h2 id="dl-h">Download application package</h2>
-    <p>The zip contains a summary you can print, a manifest of your answers and the requirements, and your uploaded PDFs. Nothing is sent to the District.</p>
+    <p>The zip contains a summary you can print, a file listing your answers and what you need to provide (with your signed declaration), and your uploaded PDFs. Nothing is sent to the District.</p>
+    <p class="hint" id="mydistrict-note">The District's paper form also asks for a MyDistrict access code (4 to 6 digits, used to check permit status and book inspections online). This test build does not ask for it, because nothing is sent to the District. You will set it when you submit your application to the District.</p>
     <div class="nav-inline"><button type="button" class="btn primary" id="download" data-action="download">Download application package</button>
     <button type="button" class="btn" id="download-draft" data-action="download-incomplete">Download an incomplete package for testing</button></div>
     <div id="package-status" role="status" aria-live="polite" class="${ps ? `callout ${ps.kind === 'ok' ? 'good' : ps.kind === 'error' ? 'bad' : 'info'}` : ''}">${ps?.text ?? ''}</div>
@@ -630,7 +675,8 @@ function vReview(vm: ViewModel): Html {
 
 export function errorSummary(problems: Problem[]): Html {
   if (!problems.length) return raw('');
-  return html`<div class="errsum" id="errsum" role="alert" tabindex="-1" aria-labelledby="errsum-h"><h2 id="errsum-h">There ${problems.length > 1 ? `are ${problems.length} problems` : 'is a problem'} on this step</h2>
+  // No role=alert: the summary gets focus when it appears, and it is not re-announced while fixing.
+  return html`<div class="errsum" id="errsum" tabindex="-1" aria-labelledby="errsum-h"><h2 id="errsum-h">There ${problems.length > 1 ? `are ${problems.length} problems` : 'is a problem'} on this step</h2>
     <ul>${problems.map((p) => html`<li><a href="#${p.target}" data-action="focus" data-target="${p.target}">${p.message}</a></li>`)}</ul></div>`;
 }
 
@@ -657,7 +703,7 @@ export function formView(vm: ViewModel): Html {
   const last = i === STEPS.length - 1;
   return html`<form class="card" id="form" novalidate aria-labelledby="step-title">
     <p class="eyebrow" id="eyebrow">Step ${i + 1} of ${STEPS.length}: ${st.label}</p>
-    ${errorSummary(vm.problems)}
+    ${errorSummary(vm.summary)}
     <h1 id="step-title" tabindex="-1">${st.title}</h1>
     <div id="step-${st.id}" class="step">${stepView(st.id, vm)}</div>
     <div class="nav" id="form-nav">
@@ -672,12 +718,12 @@ export function formView(vm: ViewModel): Html {
 
 export function railView(vm: ViewModel, stepOk: (i: number) => boolean): Html {
   const cur = vm.draft.step;
-  return html`<h2 class="rail-head" id="rail-h">Your application</h2><ol aria-labelledby="rail-h">${STEPS.map((s, i) => {
+  return html`<p class="rail-head" id="rail-h">Your application</p><ol aria-labelledby="rail-h">${STEPS.map((s, i) => {
     const attempted = vm.draft.attempted.includes(i);
     const ok = stepOk(i);
     const cls = i === cur ? 'cur' : attempted && !ok ? 'err' : ok && (i < cur || attempted) ? 'done' : '';
     const status = cls === 'cur' ? 'current step' : cls === 'err' ? 'needs attention' : cls === 'done' ? 'complete' : 'not started';
-    return html`<li><button type="button" id="rail-${s.id}" class="${cls}" data-action="go" data-step="${i}"${attr('aria-current', i === cur, 'step')}><span class="n" aria-hidden="true">${cls === 'done' ? '✓' : cls === 'err' ? '!' : i + 1}</span><span>${s.label}<span class="sr">, ${status}</span></span></button></li>`;
+    return html`<li><button type="button" id="rail-${s.id}" class="${cls}" data-action="go" data-step="${i}"${attr('aria-current', i === cur, 'step')}><span class="n" aria-hidden="true">${cls === 'done' ? '✓' : cls === 'err' ? '!' : i + 1}</span><span>${s.label}${i === cur ? '' : html`<span class="sr">, ${status}</span>`}</span></button></li>`;
   })}</ol>
   <div class="toggles"><label class="check small"><input type="checkbox" id="show-sources" data-action="toggle-sources"${attr('checked', vm.draft.showSources)}><span>Show where each question comes from</span></label>
   <button type="button" class="btn link" data-action="start-over">Start a new application</button></div>`;
@@ -691,14 +737,15 @@ export function asideView(vm: ViewModel): Html {
   const stops = ev.warnings.filter((w) => w.severity === 'stop');
   const s = ev.feeSummary;
   return html`
-  <section class="panel" aria-labelledby="req-h"><h2 id="req-h">Documents</h2>
+  <section class="panel" aria-labelledby="req-h"><h2 id="req-h">Your document checklist</h2>
     <div class="big tabnum">${have.length}<small> of ${needed.length} needed now uploaded</small></div>
     <div class="meter" role="img" aria-label="${have.length} of ${needed.length} documents uploaded"><i style="width:${pct}%"></i></div>
     ${ev.documents.length
       ? html`<ul class="mini" id="aside-docs">${ev.documents.map((d) => {
           const ok = vm.uploads.some((u) => u.requirementId === d.id);
           const later = d.when !== 'application';
-          return html`<li><span class="dot ${ok ? 'ok' : later ? '' : 'miss'}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${d.name}<span class="${later ? 'hint' : 'sr'}">${ok ? ' (uploaded)' : later ? (d.when === 'beforeIssuance' ? ' · before issuance' : ' · before inspection') : ' (missing)'}</span>${d.staffToConfirm ? html` <span class="hint">· staff to confirm</span>` : ''}</span></li>`;
+          const tag = ok ? html`<span class="sr"> (uploaded)</span>` : later ? html`<span class="hint"> · ${d.when === 'beforeIssuance' ? 'later, before issuance' : 'later, before inspection'}</span>` : html`<span class="miss-text"> · missing</span>`;
+          return html`<li><span class="dot ${ok ? 'ok' : later ? '' : 'miss'}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${d.name}${tag}${d.staffToConfirm ? html` <span class="hint">· staff to confirm</span>` : ''}</span></li>`;
         })}</ul>`
       : html`<p class="hint">Choose a permit and answer the project questions to see your list.</p>`}
   </section>
@@ -711,14 +758,26 @@ export function asideView(vm: ViewModel): Html {
     ? html`<ul class="mini">${ev.departments.map((x) => html`<li><span class="dot rev" aria-hidden="true"></span><span>${x.name}</span></li>`)}</ul>`
     : html`<p class="hint">Not known yet.</p>`}</section>
   <section class="panel" aria-labelledby="fee-h"><h2 id="fee-h">Fees <span class="pill warn">Estimate</span></h2>
-    <p class="big tabnum">${money(s.application + s.issuance)}<small> estimated permit fees</small></p>
+    ${ev.fees.length
+      ? html`<p class="big tabnum">${money(s.application + s.issuance)}<small> estimated permit fees</small></p>
     ${s.deposits ? html`<p class="hint">Plus ${money(s.deposits)} in refundable deposits (estimate).</p>` : ''}
-    <p class="hint">${FEE_ESTIMATE_LABEL}</p></section>
+    <p class="hint">${FEE_ESTIMATE_LABEL}</p>`
+      : html`<p class="hint" id="fee-empty">Choose a permit and answer the project questions to see an estimate.</p>`}</section>
   ${stops.length ? html`<section class="panel stop" aria-labelledby="stop-h"><h2 id="stop-h">Stop</h2>${stops.map((w) => html`<p>${w.message}</p>`)}</section>` : ''}
   <div class="panel legend"${attr('hidden', !vm.draft.showSources)}><span class="src form">DWV form</span> On the District's paper form <span class="src new">New</span> Added for the online form</div>`;
 }
 
-export function requirementsSummary(ev: Evaluation): string {
-  const now = ev.documents.filter((d) => d.when === 'application').length;
-  return `${plural(now, 'document')} needed with the application, ${plural(ev.prerequisites.length, 'approval')} needed first, reviewed by ${plural(ev.departments.length, 'department')}.`;
+export interface RequirementCounts {
+  documents: number;
+  approvals: number;
+  warnings: number;
+}
+
+/** Counts the app compares to announce what changed (not the totals). */
+export function requirementCounts(ev: Evaluation): RequirementCounts {
+  return {
+    documents: ev.documents.filter((d) => d.when === 'application').length,
+    approvals: ev.prerequisites.length,
+    warnings: ev.warnings.filter((w) => w.severity !== 'info').length,
+  };
 }

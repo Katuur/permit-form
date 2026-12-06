@@ -257,17 +257,27 @@ test('address not found: manual address, no parcel, map questions asked instead'
   await continueStep(page, 'Permits and documents');
   // Pre-1990 answered "Not sure": the hazmat survey is listed, flagged for staff.
   const hazmat = page.locator('#doc-hazmat-survey');
-  await expect(hazmat.locator('.badge.staff')).toBeVisible();
-  await hazmat.locator('.badge.staff').focus();
-  await expect(hazmat.locator('[role=tooltip]')).toBeVisible();
-  await expect(hazmat.locator('[role=tooltip]')).toContainText('Was the existing building built before 1990?');
+  const badge = hazmat.locator('.badge.staff');
+  await expect(badge).toBeVisible();
+  // Toggletip (accessibility review A1): Enter opens it, Escape closes it and keeps focus on the button.
+  await badge.focus();
+  await expect(badge).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  const tip = hazmat.locator('.tip');
+  await expect(badge).toHaveAttribute('aria-expanded', 'true');
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText('Was the existing building built before 1990?');
+  // Plain-language review P1: no internal row or question ids in what applicants see.
+  await expect(tip).not.toContainText(/\b(BP|Q)-[A-Z]+-\d/);
   await page.keyboard.press('Escape');
-  await expect(hazmat.locator('[role=tooltip]')).toBeHidden();
+  await expect(tip).toBeHidden();
+  await expect(badge).toBeFocused();
   await uploadAllMissing(page);
   await continueStep(page, 'Check and download');
 
   const { manifest, fileName, summary } = await declareAndDownload(page, 'Sam Owner');
-  expect(fileName).toMatch(/^dwv-permit-application-no-address-/);
+  // Code review N8: a typed address names the package (no longer "no-address").
+  expect(fileName).toMatch(/^dwv-permit-application-9999-nowhere-road-v7s-9z9-/);
   expect(manifest.parcel).toBeNull();
   expect(manifest.answers.site_address).toBe('9999 Nowhere Road, V7S 9Z9');
   expect(manifest.answers.wildfire_dpa).toBe('unknown');
@@ -275,4 +285,8 @@ test('address not found: manual address, no parcel, map questions asked instead'
   expect(manifest.complete).toBe(true);
   expect(summary).toContain('No address matched');
   expect(summary).toContain('9999 Nowhere Road');
+  // Code review C1: the declaration is in the package.
+  expect(manifest.declaration?.truthful).toBe(true);
+  expect(manifest.declaration?.signature).toBe('Sam Owner');
+  expect(summary).toContain('The applicant declared that');
 });

@@ -1,7 +1,8 @@
 // Generates src/rules/row-sources.ts from research/requirements-matrix.md:
 // one "Source" citation per matrix row id, so every output item can carry the
 // matrix citations of the rows that produced it (RULES-CONTRACT.md §2.3).
-// Run: node scripts/gen-row-sources.mjs
+// Run: node scripts/gen-row-sources.mjs          (writes the file)
+//      node scripts/gen-row-sources.mjs --check  (exits 1 if the file is out of date)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,5 +44,14 @@ export const ROW_SOURCES: Readonly<Record<string, string>> = {
 ${lines.join('\n')}
 };
 `;
-writeFileSync(join(root, 'src/rules/row-sources.ts'), ts);
-console.log(`${Object.keys(out).length} rows`);
+const target = join(root, 'src/rules/row-sources.ts');
+if (process.argv.includes('--check')) {
+  if (readFileSync(target, 'utf8') !== ts) {
+    console.error('src/rules/row-sources.ts is out of date: run node scripts/gen-row-sources.mjs');
+    process.exit(1);
+  }
+  console.log(`row-sources.ts is current (${Object.keys(out).length} rows)`);
+} else {
+  writeFileSync(target, ts);
+  console.log(`${Object.keys(out).length} rows`);
+}

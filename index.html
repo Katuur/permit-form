@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
+    <!-- Same-origin only: no third-party requests. Inline styles are allowed for the progress
+         meter width and Vite's dev-server CSS; scripts are never inline. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <title>Building and trade permit application (test build) – West Vancouver Permit Hub</title>
   </head>
   <body>
@@ -13,7 +16,7 @@
         <div class="brand"><div class="logo" aria-hidden="true">WV</div><div>Apply for a building or trade permit<small>West Vancouver Permit Hub · test build</small></div></div>
       </div>
     </header>
-    <div class="test-banner" role="note" data-testid="test-banner">
+    <div class="test-banner" role="region" aria-label="Test build notice" data-testid="test-banner">
       <p><b>Test build.</b> This is not an official District of West Vancouver service.
       Nothing you enter is sent anywhere: answers stay in this browser, and the last step downloads a package to your device. Please don't enter real personal information.</p>
     </div>

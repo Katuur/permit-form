@@ -1,5 +1,5 @@
 // Application entry point: the six-step applicant form (Property, Applicant and
-// contacts, Project, Scope of work, Documents, Review and submit).
+// contacts, Project, Scope of work, Documents, Review and download).
 import './styles.css';
 import { App } from './ui/app';
 

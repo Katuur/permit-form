@@ -84,7 +84,7 @@ test('multi-parcel address: the applicant must choose the parcel by PID', async 
   await expect(page.locator('#parcel-pick-0')).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.locator('#propcard')).toContainText('101-2167 Bellevue Avenue');
-  await expect(page.locator('#propcard')).toContainText(/PID\s*003-10/);
+  await expect(page.locator('#propcard')).toContainText(/\(PID\)\s*003-10/);
   await continueStep(page, 'Who is applying?');
 });
 
@@ -135,15 +135,13 @@ test('stale answers are dropped when the scope changes (progressive disclosure)'
   await expect(page.locator('input[name="q-demolish_existing"][value="yes"]')).toBeChecked();
 });
 
-test('uploads: non-PDF files are rejected with a message; drafts survive a reload without the access code', async ({ page }) => {
+test('uploads: non-PDF files are rejected with a message; drafts survive a reload', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'Who is applying?');
   await fillApplicant(page, 'owner');
-  await page.fill('#mydistrict_access_code', '12');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.locator('#errsum')).toContainText('4 to 6 digits');
-  await page.fill('#mydistrict_access_code', '123456');
+  // Code review C8: the MyDistrict access code is no longer collected.
+  await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
   await continueStep(page, 'What are you applying for?');
   await radio(page, 'permit', 'DEMO');
   await page.fill('#description', 'Demolish the house.');
@@ -165,7 +163,7 @@ test('uploads: non-PDF files are rejected with a message; drafts survive a reloa
 
   const stored = await page.evaluate(() => localStorage.getItem('dwv-permit-form-draft-v1') ?? '');
   expect(stored).toContain('Demolish the house.');
-  expect(stored).not.toContain('123456');
+  expect(stored).not.toContain('mydistrict_access_code');
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Permits and documents' })).toBeVisible();
   await page.locator('#rail-project').click();

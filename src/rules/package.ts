@@ -209,7 +209,11 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
         money(ev.feeSummary.application),
       )}. Due at issuance: ${esc(money(ev.feeSummary.issuance))}. Deposits: ${esc(money(ev.feeSummary.deposits))}. Separate permits: ${esc(
         money(ev.feeSummary.separatePermits),
-      )}.</p>`,
+      )}.</p>${
+        ev.fees.some((f) => f.id === 'F-BP-2')
+          ? '\n<p>Whether the application fee is credited against the permit fee at issuance is not confirmed by the District (Q-FEE-1). If it is, the amount due at issuance is lower than shown.</p>'
+          : ''
+      }`,
     ),
     section('Warnings', table(['Warning'], ev.warnings.map((w) => [esc(w.message)]))),
     section('Next steps', table(['Step'], ev.nextSteps.map((n) => [esc(n.text)]))),

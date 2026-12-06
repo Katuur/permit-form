@@ -1,0 +1,228 @@
+/**
+ * Regression tests for the UI fixes from docs/reviews/code-review.md (C2, C3,
+ * C8, N7) and docs/reviews/accessibility-review.md (A1–A7, P1, P4, P5, nits).
+ */
+import { expect, test } from '@playwright/test';
+import { answer, answerRest, continueStep, fillApplicant, pageErrors, pickAddress, radio, start } from './helpers';
+
+const KEY = 'dwv-permit-form-draft-v1';
+
+test.afterEach(async ({ page }) => {
+  expect(pageErrors(page)).toEqual([]);
+});
+
+test('C2: a malformed saved draft does not stop the form from loading', async ({ page }) => {
+  // start() waits until the app has loaded its data (and saved its own blank draft).
+  await start(page);
+  await page.evaluate((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 1,
+        step: 2,
+        address: 5,
+        parcel: { foo: 1 },
+        owners: 'Pat',
+        values: { permit: 'BP', building_type: 'commercial', work: 'new', occupancy_classes: 'A1', registered_professionals: 5, mech: { utility_services_m: 30 } },
+        declaration: null,
+        attempted: 'all',
+      }),
+    );
+  }, KEY);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'What are you applying for?' })).toBeVisible();
+  await expect(page.locator('input[name="permit"][value="BP"]')).toBeChecked();
+});
+
+test('C3: a draft saved with an older data snapshot is refreshed from the current data', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
+  await expect(page.locator('#propcard')).toContainText('RS3');
+  await page.evaluate((key) => {
+    const d = JSON.parse(localStorage.getItem(key) ?? '{}');
+    d.parcel.zone = 'XX9';
+    d.parcel.data_as_of = '2020-01-01';
+    d.address.dataAsOf = '2020-01-01';
+    localStorage.setItem(key, JSON.stringify(d));
+  }, KEY);
+  await page.reload();
+  await expect(page.locator('#address-status')).toContainText('refreshed from the latest District data');
+  await expect(page.locator('#propcard')).toContainText('RS3');
+  await expect(page.locator('#propcard')).not.toContainText('XX9');
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), KEY);
+  expect(stored.parcel.data_as_of).not.toBe('2020-01-01');
+});
+
+test('people step: phone group, required mailing address, autocomplete, role hint (A4, A5, A6, C8)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+
+  // A6: the role hint is part of the group's description.
+  await expect(page.locator('#applicant_role')).toHaveAttribute('aria-describedby', /applicant_role-hint/);
+  await expect(page.locator('#applicant_role-hint')).toContainText('tenant improvement');
+
+  // A5: autofill tokens for the applicant only.
+  await expect(page.locator('#applicant-name')).toHaveAttribute('autocomplete', 'name');
+  await expect(page.locator('#applicant-email')).toHaveAttribute('autocomplete', 'email');
+  await expect(page.locator('#applicant-phone')).toHaveAttribute('autocomplete', 'tel');
+  await expect(page.locator('#applicant-cell')).toHaveAttribute('autocomplete', 'mobile tel');
+  await expect(page.locator('#applicant-address')).toHaveAttribute('autocomplete', 'street-address');
+  await expect(page.locator('#applicant-postal')).toHaveAttribute('autocomplete', 'postal-code');
+  await expect(page.locator('#owner-0-name')).toHaveAttribute('autocomplete', 'off');
+
+  // A4: phone and cell are one group, "at least one", and neither says "(optional)".
+  const phones = page.locator('#applicant-phones');
+  await expect(phones).toContainText('Enter at least one phone number');
+  await expect(phones).not.toContainText('(optional)');
+  // Mailing address: optional for an owner, required (with the reason) for anyone else.
+  await radio(page, 'applicant_role', 'owner');
+  await expect(page.locator('label[for="applicant-address"]')).toContainText('(optional)');
+  await radio(page, 'applicant_role', 'agent');
+  await expect(page.locator('label[for="applicant-address"]')).not.toContainText('(optional)');
+  await expect(page.locator('#applicant-address')).toHaveAttribute('aria-required', 'true');
+  await expect(page.locator('#applicant-address-hint')).toContainText('not the owner');
+
+  // C8: no MyDistrict access code field.
+  await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
+});
+
+test('error summary: focused, not an alert, frozen while fixing; title says Error (A2, N4)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const sum = page.locator('#errsum');
+  await expect(sum).toBeFocused();
+  await expect(sum).not.toHaveAttribute('role', 'alert');
+  await expect(page).toHaveTitle(/^Error: Step 2 of 6/);
+  const before = await sum.innerText();
+  await page.fill('#applicant-name', 'Jordan Tester');
+  // The inline message goes away at once, the summary keeps its list until the next Continue.
+  await expect(page.locator('#applicant-name-err')).toHaveCount(0);
+  expect(await sum.innerText()).toBe(before);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(sum).not.toContainText("Enter the applicant's full name");
+});
+
+test('staff toggletip: outside click closes it; no internal ids shown (A1, P1)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'owner');
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'BP');
+  await page.fill('#description', 'New house.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'new');
+  await answer(page, 'construction_value', '900000');
+  await answer(page, 'storeys', '2');
+  await answer(page, 'building_floor_area_m2', '300');
+  await answerRest(page);
+  await continueStep(page, 'Tell us about the scope');
+  const badge = page.locator('#scope-warnings .badge.staff').first();
+  await expect(badge).toBeVisible();
+  const tt = badge.locator('xpath=..');
+  await expect(tt).toHaveAttribute('data-rows', /\S/);
+  await badge.click();
+  const tip = tt.locator('.tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("You don't need to do anything now");
+  await expect(tip).not.toContainText(/Rows:|Q-[A-Z]+-\d/);
+  await page.locator('h1').click();
+  await expect(tip).toBeHidden();
+  await expect(badge).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('"Not sure" never forces a made-up number (A7)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'owner');
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'BP');
+  await page.fill('#description', 'Rear addition.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'addition');
+  await answer(page, 'construction_value', '200000');
+  await answer(page, 'addition_area_m2', '30');
+  await answerRest(page);
+  await continueStep(page, 'Tell us about the scope');
+  await expect(page.locator('#step-scope .lede')).toContainText('Where you see “Not sure”');
+  await answer(page, 'protected_trees_to_cut', 'unknown');
+  await expect(page.locator('label[for="q-protected_trees_count"]')).toContainText('(optional)');
+  await answer(page, 'variance', 'none');
+  await answer(page, 'rock_removal', 'none');
+  await answer(page, 'storm_outlet', 'sewer');
+  await answer(page, 'geothermal', 'none');
+  await answerRest(page);
+  await expect(page.locator('#q-protected_trees_count')).toHaveValue('');
+  await continueStep(page, 'Permits and documents');
+});
+
+test('fees panel before a permit is chosen; demolition cost label (P4, P5)', async ({ page }) => {
+  await start(page);
+  await expect(page.locator('#fee-empty')).toContainText('Choose a permit');
+  await expect(page.locator('#aside')).not.toContainText('$0.00');
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'owner');
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'DEMO');
+  await expect(page.locator('label[for="q-construction_value"]')).toContainText('Cost of the demolition work');
+  await page.fill('#description', 'Demolish the house.');
+  await answer(page, 'demolition_structure', 'sfd');
+  await answerRest(page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#errsum')).toContainText('Enter the cost of the demolition work in dollars');
+});
+
+test('plumbing quantities: an unreadable list is reported, not dropped (N7)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'owner');
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'MECH');
+  await page.fill('#description', 'New water service.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'alteration_interior');
+  await answerRest(page);
+  await continueStep(page, 'Tell us about the scope');
+  await answer(page, 'geothermal', 'none');
+  if (await page.locator('#qf-storm_outlet').count()) await answer(page, 'storm_outlet', 'sewer');
+  await answerRest(page);
+  await page.fill('#mech-utility_services_m', '12; abc');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#errsum')).toContainText('Utility service lines');
+  await expect(page.locator('#mech-utility_services_m')).toHaveValue('12; abc');
+  await page.fill('#mech-utility_services_m', '1,500; 12');
+  await continueStep(page, 'Permits and documents');
+  await page.locator('#rail-review').click();
+  await expect(page.locator('#fees')).toContainText('Utility service');
+});
+
+test('address choice is announced once, in the status region (A3, N11)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
+  await expect(page.locator('#address-status')).toContainText('Selected 4230 Rockridge Crescent');
+  await expect(page.locator('#live')).not.toContainText('Selected');
+  await expect(page.locator('#project-warnings, #scope-warnings')).toHaveCount(0);
+  // The arrow-key instructions are in the static hint, not repeated in the live count.
+  await expect(page.locator('#address-search-hint')).toContainText('up and down arrow keys');
+});
+
+test('requirements are announced once, after answers settle, as a change (A3)', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'Who is applying?');
+  await fillApplicant(page, 'owner');
+  await continueStep(page, 'What are you applying for?');
+  await radio(page, 'permit', 'BP');
+  await answer(page, 'building_type', 'sfd');
+  // Arrow through the work options quickly: one announcement after the last change.
+  await page.locator('#q-work-0').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#live')).toContainText(/Requirements updated: .*(more|fewer)/, { timeout: 4000 });
+  await expect(page.locator('#project-warnings')).not.toHaveAttribute('aria-live', /.*/);
+});

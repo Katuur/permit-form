@@ -162,3 +162,32 @@ describe('S4 and N10: question details', () => {
     expect(e.questions.find((q) => q.field === 'suite_rented')?.rowIds).toEqual(expect.arrayContaining(['BP-CH-005', 'BP-SS-006']));
   });
 });
+
+describe('N9: generated files are current', () => {
+  it('src/rules/row-sources.ts matches research/requirements-matrix.md', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { join } = await import('node:path');
+    const root = join(__dirname, '..', '..');
+    expect(() => execFileSync(process.execPath, [join(root, 'scripts/gen-row-sources.mjs'), '--check'], { cwd: root, stdio: 'pipe' })).not.toThrow();
+  });
+});
+
+describe('C2: stored drafts are checked field by field', () => {
+  it('bad fields fall back to blank values; the access code is never kept', async () => {
+    const { normalizeDraft, compile, loadDraft } = await import('../../src/ui/state');
+    const d = normalizeDraft({
+      version: 1, step: 9, address: 5, parcel: { foo: 1 }, owners: 'Pat', attempted: 'all', declaration: null,
+      values: { permit: 'BP', registered_professionals: 5, mydistrict_access_code: '1234' },
+    });
+    expect(d).not.toBeNull();
+    if (!d) return;
+    expect(d.step).toBe(5);
+    expect(d.parcel).toBeNull();
+    expect(d.owners).toEqual([{ kind: 'person', name: '' }]);
+    expect(d.values).toEqual({ permit: 'BP' });
+    expect(d.attempted).toEqual([]);
+    expect(() => compile(d)).not.toThrow();
+    expect(normalizeDraft({ version: 2 })).toBeNull();
+    expect(loadDraft({ getItem: () => '{not json' }).step).toBe(0);
+  });
+});

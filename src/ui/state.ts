@@ -2,8 +2,9 @@
  * Draft state and the step from raw form values to the `Answers` the rules
  * engine reads. Pure apart from the localStorage helpers at the end.
  */
-import type { Answers, Evaluation, Owner, Parcel, Person, QuestionField } from '../rules/contract';
+import type { Answers, Evaluation, Owner, Parcel, Person } from '../rules/contract';
 import { PREREQUISITE_IDS, evaluate } from '../rules/contract';
+import { sanitizeAnswers } from '../rules/sanitize';
 
 export type OwnerKind = 'person' | 'company' | 'strata';
 
@@ -25,6 +26,8 @@ export interface AddressDraft {
   manualStreet: string;
   manualUnit: string;
   manualPostal: string;
+  /** dataAsOf of the address list `rows` came from (rows are only valid for that snapshot). */
+  dataAsOf: string | null;
 }
 
 export interface Draft {
@@ -47,7 +50,7 @@ export function blankDraft(): Draft {
   return {
     version: 1,
     step: 0,
-    address: { query: '', label: null, rows: [], unitNote: null, manual: false, manualStreet: '', manualUnit: '', manualPostal: '' },
+    address: { query: '', label: null, rows: [], unitNote: null, manual: false, manualStreet: '', manualUnit: '', manualPostal: '', dataAsOf: null },
     parcel: null,
     values: {},
     owners: [{ kind: 'person', name: '' }],
@@ -61,7 +64,7 @@ export function blankDraft(): Draft {
 /** Fields that are always part of the application (never follow-up questions). */
 export const CORE_FIELDS: readonly (keyof Answers)[] = [
   'permit', 'applicant_role', 'applicant', 'owners', 'description', 'tenant', 'designer', 'contractor', 'site_contact',
-  'inspection_email', 'mydistrict_access_code', 'site_address',
+  'inspection_email', 'site_address',
 ];
 
 function cleanPerson<T extends Person>(p: T | undefined): T | undefined {
@@ -101,7 +104,7 @@ export function compile(d: Draft): Compiled {
     if (p) (a as Record<string, unknown>)[k] = p;
     else delete a[k];
   }
-  for (const k of ['description', 'inspection_email', 'mydistrict_access_code', 'business_name', 'operation_type'] as const) {
+  for (const k of ['description', 'inspection_email', 'business_name', 'operation_type'] as const) {
     const s = v[k];
     if (typeof s === 'string' && s.trim()) a[k] = s.trim();
     else delete a[k];
@@ -147,22 +150,92 @@ export function compile(d: Draft): Compiled {
   return { answers: cur, evaluation: ev };
 }
 
-/** Questions evaluate() asks that belong on the given step, in display order. */
-export function askedFields(ev: Evaluation): Set<QuestionField> {
-  return new Set(ev.questions.map((q) => q.field));
-}
-
 // ------------------------------------------------------------------ storage
 
 export const DRAFT_KEY = 'dwv-permit-form-draft-v1';
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, dflt = ''): string => (typeof v === 'string' ? v : dflt);
+const ints = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && n >= 0) : []);
+
+/** A stored parcel is used only if it has the shape the rules read; otherwise it is dropped. */
+function parcelOk(p: unknown): p is Parcel {
+  if (!isObj(p)) return false;
+  const nullable = (k: string, t: string) => p[k] === null || typeof p[k] === t;
+  return (
+    typeof p.address_label === 'string' &&
+    typeof p.data_as_of === 'string' &&
+    typeof p.row === 'number' &&
+    typeof p.wildfire_dpa === 'boolean' &&
+    typeof p.foreshore_dpa === 'boolean' &&
+    typeof p.is_strata_unit === 'boolean' &&
+    typeof p.heritage_status === 'string' &&
+    nullable('year_built', 'number') &&
+    nullable('lot_area_m2', 'number') &&
+    nullable('zone', 'string') &&
+    (p.dpa_codes === null || (Array.isArray(p.dpa_codes) && p.dpa_codes.every((c) => typeof c === 'string')))
+  );
+}
+
+/**
+ * Check a stored draft field by field (code review C2). Anything with the
+ * wrong type falls back to the blank value, so a hand-edited or out-of-date
+ * draft cannot stop the form from loading. Returns null for a draft that is
+ * not a version-1 object at all.
+ */
+export function normalizeDraft(raw: unknown): Draft | null {
+  if (!isObj(raw) || raw.version !== 1) return null;
+  const b = blankDraft();
+  const a = isObj(raw.address) ? raw.address : {};
+  const parcel = parcelOk(raw.parcel) ? raw.parcel : null;
+  const address: AddressDraft = {
+    query: str(a.query),
+    label: typeof a.label === 'string' ? a.label : null,
+    rows: ints(a.rows),
+    unitNote: typeof a.unitNote === 'string' ? a.unitNote : null,
+    manual: a.manual === true,
+    manualStreet: str(a.manualStreet),
+    manualUnit: str(a.manualUnit),
+    manualPostal: str(a.manualPostal),
+    dataAsOf: typeof a.dataAsOf === 'string' ? a.dataAsOf : (parcel?.data_as_of ?? null),
+  };
+  // A stored parcel that was dropped leaves the address to be chosen again.
+  if (!parcel && raw.parcel !== null && raw.parcel !== undefined) {
+    address.label = null;
+    address.rows = [];
+  }
+  const { mydistrict_access_code: _pin, ...values } = sanitizeAnswers(raw.values);
+  void _pin;
+  const kinds: OwnerKind[] = ['person', 'company', 'strata'];
+  const owners: OwnerDraft[] = Array.isArray(raw.owners)
+    ? raw.owners.filter(isObj).map((o) => {
+        const out: Record<string, unknown> = { kind: kinds.includes(o.kind as OwnerKind) ? o.kind : 'person', name: str(o.name) };
+        for (const [k, v] of Object.entries(o)) if (k !== 'kind' && k !== 'name' && (typeof v === 'string' || typeof v === 'boolean')) out[k] = v;
+        return out as unknown as OwnerDraft;
+      })
+    : [];
+  const badNumbers: Draft['badNumbers'] = {};
+  if (isObj(raw.badNumbers)) for (const [k, v] of Object.entries(raw.badNumbers)) if (typeof v === 'string') badNumbers[k] = v;
+  const decl = isObj(raw.declaration) ? raw.declaration : {};
+  const step = Number.isInteger(raw.step) ? Math.max(0, Math.min(5, raw.step as number)) : 0;
+  return {
+    version: 1,
+    step,
+    address,
+    parcel,
+    values,
+    owners: owners.length ? owners : b.owners,
+    badNumbers,
+    declaration: { truthful: decl.truthful === true, signature: str(decl.signature) },
+    attempted: ints(raw.attempted).filter((i) => i <= 5),
+    showSources: raw.showSources === true,
+  };
+}
+
 export function loadDraft(storage: Pick<Storage, 'getItem'> | null): Draft {
   try {
     const raw = storage?.getItem(DRAFT_KEY);
-    if (raw) {
-      const d = JSON.parse(raw) as Draft;
-      if (d && d.version === 1) return { ...blankDraft(), ...d };
-    }
+    if (raw) return normalizeDraft(JSON.parse(raw)) ?? blankDraft();
   } catch {
     // A broken draft is ignored; the form starts blank.
   }
@@ -171,8 +244,9 @@ export function loadDraft(storage: Pick<Storage, 'getItem'> | null): Draft {
 
 export function saveDraft(storage: Pick<Storage, 'setItem'> | null, d: Draft): boolean {
   try {
-    // The MyDistrict access code works like a PIN: never stored in the draft.
+    // The form no longer asks for the MyDistrict access code (code review C8); never store one.
     const { mydistrict_access_code: _pin, ...values } = d.values;
+    void _pin;
     storage?.setItem(DRAFT_KEY, JSON.stringify({ ...d, values }));
     return true;
   } catch {

@@ -92,7 +92,6 @@ input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); o
 textarea { min-height: 100px; resize: vertical; }
 .invalid > input, .invalid textarea, input[aria-invalid=true] { border: 2px solid var(--bad); }
 .errmsg { color: var(--bad); font-size: 14px; font-weight: 600; margin: 0; }
-.errmsg::before { content: "! "; font-weight: 800; }
 .errmsg-list { list-style: none; padding: 0; margin: 6px 0 0; }
 
 /* error summary */
@@ -158,10 +157,12 @@ textarea { min-height: 100px; resize: vertical; }
 .pill.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
 .pill.good { color: var(--good); border-color: var(--good); background: var(--good-soft); }
 .tt { position: relative; display: inline-block; }
-.badge.staff { font: inherit; font-size: 13px; font-weight: 700; color: var(--info); background: var(--info-soft); border: 1px solid var(--info); border-radius: 999px; padding: 1px 10px; min-height: 26px; cursor: help; }
-.tip { display: none; position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(24rem, calc(100vw - 48px)); background: var(--ink); color: #fff; font-size: 14px; font-weight: 400; padding: 10px 12px; border-radius: 8px; box-shadow: var(--shadow); }
-.tt:hover .tip, .tt:focus-within .tip, .tt.open .tip { display: block; }
-.tt.closed .tip { display: none; }
+.badge.staff { position: relative; font: inherit; font-size: 13px; font-weight: 700; color: var(--info); background: var(--info-soft); border: 1px solid var(--info); border-radius: 999px; padding: 1px 10px; min-height: 26px; cursor: pointer; }
+/* 44 px tall hit area around the 26 px badge (WCAG 2.5.5 recommendation). */
+.badge.staff::after { content: ""; position: absolute; inset: -9px -4px; }
+.badge.staff[aria-expanded=true] { background: var(--info); color: #fff; }
+/* Toggletip: shown only while its button has aria-expanded=true (app.ts sets [hidden]). */
+.tip { display: block; position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(24rem, calc(100vw - 48px)); background: var(--ink); color: #fff; font-size: 14px; font-weight: 400; padding: 10px 12px; border-radius: 8px; box-shadow: var(--shadow); }
 @media (max-width: 760px) { .tip { position: static; margin-top: 6px; width: auto; } .tt { display: inline; } }
 
 /* lists of items */
@@ -181,7 +182,7 @@ textarea { min-height: 100px; resize: vertical; }
 .sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .up { font: inherit; font-size: 14px; font-weight: 700; color: var(--primary); border: 1.5px dashed var(--primary); border-radius: 10px; min-height: 44px; padding: 8px 16px; background: var(--surface); cursor: pointer; display: inline-flex; align-items: center; }
 .up:hover { background: var(--accent-soft); }
-.sr-file:focus-visible + .up { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sr-file:focus-visible + .up, .sr-file:focus + .up { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .warnings { margin: 8px 0 24px; }
 ul.plain { padding-left: 20px; margin: 4px 0; }
@@ -213,6 +214,8 @@ ul.plain { padding-left: 20px; margin: 4px 0; }
 .dot.miss { border: 2px solid var(--bad); }
 .dot.gate { border: 2px solid var(--warn); border-radius: 3px; }
 .dot.rev { background: var(--info); border-color: var(--info); }
+.miss-text { color: var(--bad); font-weight: 600; }
+fieldset.phones { gap: 6px; }
 
 /* review */
 .summary { display: grid; gap: 14px; margin-bottom: 28px; }

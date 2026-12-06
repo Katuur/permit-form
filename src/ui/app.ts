@@ -1,8 +1,8 @@
 /**
  * The applicant form controller: holds state, renders the step views with a
  * DOM morph and handles events. Nothing here sends data anywhere: drafts go
- * to localStorage (without files or the MyDistrict access code) and the
- * package is built in the browser and downloaded.
+ * to localStorage (without files) and the package is built in the browser and
+ * downloaded.
  */
 import {
   type AddressIndex,
@@ -18,12 +18,12 @@ import {
   toRulesParcel,
 } from '../data/parcels';
 import type { DocumentId, MechanicalQuantities, QuestionField, UploadedFile } from '../rules/contract';
-import { MAX_FILES_PER_REQUIREMENT, buildPackage, hasPdfSignature, validateUpload } from '../rules/contract';
+import { MAX_FILES_PER_REQUIREMENT, MAX_PACKAGE_BYTES, buildPackage, hasPdfSignature, validateUpload } from '../rules/contract';
 import { STEPS, specFor } from './fields';
 import { morphInto } from './morph';
 import { type Compiled, type Draft, type OwnerDraft, blankDraft, compile, loadDraft, saveDraft } from './state';
 import { type Problem, firstInvalidStep, validateStep } from './validate';
-import { asideView, formView, railView, requirementsSummary, type ViewModel } from './views';
+import { asideView, formView, railView, requirementCounts, type RequirementCounts, type ViewModel } from './views';
 
 interface Els {
   main: HTMLElement;
@@ -33,6 +33,8 @@ interface Els {
 }
 
 const SEARCH_LIMIT = 12;
+/** Quiet time before "requirements updated" is announced (arrowing through a radio group changes the answer on every key). */
+const ANNOUNCE_DELAY_MS = 1500;
 
 export class App {
   private draft: Draft;
@@ -46,7 +48,14 @@ export class App {
   private search = { matches: [] as AddressMatch[], active: -1, open: false, status: '' };
   private candidates: ParcelCandidate[] | null = null;
   private packageStatus: ViewModel['packageStatus'] = null;
-  private lastSummary: string | null = null;
+  /** Error summary frozen at the last Continue / Download, for one step. */
+  private summary: { step: number; problems: Problem[] } | null = null;
+  /** aria-controls id of the open "Staff to confirm" toggletip. */
+  private openTip: string | null = null;
+  private announcedCounts: RequirementCounts | null = null;
+  private announceTimer: number | undefined;
+  /** Latest address/parcel pick; slower earlier loads must not overwrite it. */
+  private pickToken = 0;
 
   constructor(
     private els: Els,
@@ -68,8 +77,10 @@ export class App {
       this.continue();
     });
     main.addEventListener('focusout', (e) => {
+      // A toggletip closes when focus leaves it (but not when focus moves within it).
       const tt = (e.target as Element).closest?.('.tt');
-      if (tt) tt.classList.remove('closed');
+      const next = (e as FocusEvent).relatedTarget as Node | null;
+      if (tt && this.openTip && (!next || !tt.contains(next))) this.closeTip(false);
       if ((e.target as Element).id === 'address-search') {
         // Close the list when focus leaves the box (but not before a click on an option lands).
         setTimeout(() => {
@@ -80,9 +91,46 @@ export class App {
         }, 150);
       }
     });
-    this.render();
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.openTip) {
+        e.preventDefault();
+        this.closeTip(true);
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!this.openTip) return;
+      const tt = (e.target as Element).closest?.('.tt');
+      if (!tt || !tt.querySelector(`[aria-controls="${this.openTip}"]`)) this.closeTip(false);
+    });
+    try {
+      this.render();
+    } catch {
+      // A stored draft the form cannot show (C2): start again rather than leave a blank page.
+      this.draft = blankDraft();
+      this.render();
+      this.search.status = 'Your saved draft could not be read, so the form has started again.';
+      this.render();
+    }
     this.setTitle();
     void this.loadData();
+  }
+
+  private closeTip(refocus: boolean): void {
+    const id = this.openTip;
+    this.openTip = null;
+    this.applyTipState();
+    if (refocus && id) document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus();
+  }
+
+  /** Toggletip state lives here, so it survives re-renders. */
+  private applyTipState(): void {
+    for (const b of document.querySelectorAll<HTMLElement>('[data-action="tip"]')) {
+      const id = b.getAttribute('aria-controls') ?? '';
+      const open = id === this.openTip;
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const tip = document.getElementById(id);
+      if (tip) tip.hidden = !open;
+    }
   }
 
   // ---------------------------------------------------------------- data
@@ -94,6 +142,11 @@ export class App {
       this.index = await loadAddressIndex();
       this.search.status = '';
       if (this.draft.address.query && !this.draft.parcel && !this.draft.address.label) this.runSearch(false);
+      if (this.isStale(this.index.dataAsOf)) {
+        this.render();
+        await this.refreshParcel(this.index);
+        return;
+      }
     } catch {
       this.indexFailed = true;
       this.search.status = 'The address list could not be loaded. Choose “I can’t find the address” to enter it yourself.';
@@ -108,7 +161,53 @@ export class App {
         }
       })
       .catch(() => undefined);
-    if (this.draft.address.rows.length > 1) void this.ensureCandidates();
+    if (this.draft.address.rows.length > 1) void this.ensureCandidates().catch(() => undefined);
+  }
+
+  /** The draft's parcel or address rows come from an older data snapshot (C3). */
+  private isStale(dataAsOf: string): boolean {
+    const a = this.draft.address;
+    if (a.manual || !a.label) return false;
+    const saved = this.draft.parcel?.data_as_of ?? a.dataAsOf;
+    return saved !== null && saved !== dataAsOf;
+  }
+
+  /**
+   * The property data was refreshed since the draft was saved: look the saved
+   * address up again in the new data, so zone, DPA and year built are current
+   * and the stored row numbers (which may now point at other parcels) are
+   * replaced. If the address is gone, ask for it again.
+   */
+  private async refreshParcel(index: AddressIndex): Promise<void> {
+    const a = this.draft.address;
+    const label = a.label ?? '';
+    const oldPid = this.draft.parcel?.pid ?? null;
+    const m = searchAddresses(index, label, SEARCH_LIMIT).find((x) => x.label === label);
+    this.draft.parcel = null;
+    this.candidates = null;
+    if (!m) {
+      a.label = null;
+      a.rows = [];
+      a.dataAsOf = null;
+      this.search.status = `The District property data was updated (as of ${index.dataAsOf}) and ${label} is no longer in it. Search for the address again.`;
+      this.render();
+      return;
+    }
+    a.rows = [...m.rows];
+    a.dataAsOf = index.dataAsOf;
+    try {
+      const t = await this.loadTable();
+      if (m.rows.length === 1) this.draft.parcel = toRulesParcel(t.get(m.rows[0] as number), t.dataAsOf);
+      else {
+        this.candidates = describeCandidates(t, m.rows);
+        const same = this.candidates.find((c) => oldPid !== null && c.pid === oldPid);
+        if (same) this.draft.parcel = toRulesParcel(t.get(same.row), t.dataAsOf);
+      }
+      this.search.status = `The property details were refreshed from the latest District data (as of ${t.dataAsOf}).`;
+    } catch {
+      this.search.status = 'Property details could not be loaded. Try again, or enter the address yourself.';
+    }
+    this.render();
   }
 
   private loadTable(): Promise<ParcelTable> {
@@ -120,7 +219,9 @@ export class App {
   }
 
   private async ensureCandidates(): Promise<void> {
+    const token = this.pickToken;
     const t = await this.loadTable();
+    if (token !== this.pickToken) return;
     this.candidates = describeCandidates(t, this.draft.address.rows);
     this.render();
   }
@@ -142,6 +243,11 @@ export class App {
     return s && this.draft.attempted.includes(i) ? validateStep(s.id, this.ctx()) : [];
   }
 
+  private freezeSummary(): void {
+    const s = STEPS[this.draft.step];
+    this.summary = s ? { step: this.draft.step, problems: validateStep(s.id, this.ctx()) } : null;
+  }
+
   render(): void {
     this.compiled = compile(this.draft);
     const vm: ViewModel = {
@@ -150,6 +256,7 @@ export class App {
       uploads: this.uploads,
       uploadErrors: this.uploadErrors,
       problems: this.problems(),
+      summary: this.summary?.step === this.draft.step ? this.summary.problems : [],
       search: { ...this.search, loading: !this.index, indexFailed: this.indexFailed },
       candidates: this.candidates,
       dataAsOf: this.metaDataAsOf,
@@ -159,10 +266,39 @@ export class App {
     morphInto(this.els.rail, railView(vm, this.stepOk).value);
     morphInto(this.els.aside, asideView(vm).value);
     document.body.classList.toggle('showsrc', this.draft.showSources);
+    this.applyTipState();
+    this.setTitle(vm.summary.length > 0);
     saveDraft(this.storage, this.draft);
-    const summary = requirementsSummary(this.compiled.evaluation);
-    if (this.lastSummary !== null && summary !== this.lastSummary) this.announce(`Requirements updated: ${summary}`);
-    this.lastSummary = summary;
+    this.scheduleRequirementsAnnouncement();
+  }
+
+  /**
+   * Announce what changed in the requirements once answers settle (A3): one
+   * debounced message with the differences ("2 more documents needed, 1 new
+   * warning"), not the totals on every key press.
+   */
+  private scheduleRequirementsAnnouncement(): void {
+    const now = requirementCounts(this.compiled.evaluation);
+    if (!this.announcedCounts) {
+      this.announcedCounts = now;
+      return;
+    }
+    window.clearTimeout(this.announceTimer);
+    this.announceTimer = window.setTimeout(() => {
+      const cur = requirementCounts(this.compiled.evaluation);
+      const before = this.announcedCounts ?? cur;
+      this.announcedCounts = cur;
+      const parts: string[] = [];
+      const diff = (n: number, one: string, many: string, more: string, fewer: string) => {
+        if (n > 0) parts.push(`${n} ${more} ${n === 1 ? one : many}`);
+        if (n < 0) parts.push(`${-n} ${fewer} ${n === -1 ? one : many}`);
+      };
+      diff(cur.documents - before.documents, 'document needed', 'documents needed', 'more', 'fewer');
+      diff(cur.approvals - before.approvals, 'approval needed first', 'approvals needed first', 'more', 'fewer');
+      const w = cur.warnings - before.warnings;
+      if (w > 0) parts.push(`${w} new ${w === 1 ? 'warning' : 'warnings'}`);
+      if (parts.length) this.announce(`Requirements updated: ${parts.join(', ')}.`);
+    }, ANNOUNCE_DELAY_MS);
   }
 
   private announce(text: string): void {
@@ -171,16 +307,18 @@ export class App {
     window.setTimeout(() => (live.textContent = text), 50);
   }
 
-  private setTitle(): void {
+  private setTitle(errors = false): void {
     const s = STEPS[this.draft.step];
-    document.title = `Step ${this.draft.step + 1} of ${STEPS.length}: ${s?.label ?? ''} – Building and trade permit application (test build)`;
+    document.title = `${errors ? 'Error: ' : ''}Step ${this.draft.step + 1} of ${STEPS.length}: ${s?.label ?? ''} – Building and trade permit application (test build)`;
   }
 
   private go(i: number, focus: 'heading' | 'errors' = 'heading'): void {
     this.draft.step = Math.max(0, Math.min(STEPS.length - 1, i));
     this.packageStatus = null;
+    this.openTip = null;
+    if (focus === 'errors') this.freezeSummary();
+    else this.summary = null;
     this.render();
-    this.setTitle();
     window.scrollTo({ top: 0 });
     const el = focus === 'errors' ? document.getElementById('errsum') : document.getElementById('step-title');
     (el ?? document.getElementById('step-title'))?.focus({ preventScroll: true });
@@ -190,6 +328,7 @@ export class App {
     const i = this.draft.step;
     if (!this.draft.attempted.includes(i)) this.draft.attempted.push(i);
     if (!this.stepOk(i)) {
+      this.freezeSummary();
       this.render();
       const sum = document.getElementById('errsum');
       sum?.scrollIntoView({ block: 'start' });
@@ -293,11 +432,18 @@ export class App {
       if (t.checked) m[key] = true;
       else delete m[key];
     } else if (t.dataset.kind === 'list') {
-      const list = t.value.split(/[,;\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
-      if (list.length) m[key] = list;
+      // Semicolons or spaces separate entries; a comma is read as a thousands separator ("1,500").
+      const tokens = t.value.split(/[;\s]+/).filter(Boolean);
+      const list = tokens.map((x) => this.parseNumber(x, false));
+      const bad = list.some((n) => n === null || Number.isNaN(n));
+      if (bad) this.draft.badNumbers[`mech.${key}`] = t.value;
+      else delete this.draft.badNumbers[`mech.${key}`];
+      if (!bad && list.length) m[key] = list as number[];
       else delete m[key];
     } else {
       const n = this.parseNumber(t.value, false);
+      if (n !== null && Number.isNaN(n)) this.draft.badNumbers[`mech.${key}`] = t.value;
+      else delete this.draft.badNumbers[`mech.${key}`];
       if (n === null || Number.isNaN(n)) delete m[key];
       else m[key] = n;
     }
@@ -353,7 +499,7 @@ export class App {
       active: -1,
       open: open && matches.length > 0,
       status: matches.length
-        ? `${matches.length === SEARCH_LIMIT ? `${SEARCH_LIMIT} or more` : matches.length} matching ${matches.length === 1 ? 'address' : 'addresses'}. Use the up and down arrow keys to choose, then press Enter.`
+        ? `${matches.length === SEARCH_LIMIT ? `${SEARCH_LIMIT} or more` : matches.length} matching ${matches.length === 1 ? 'address' : 'addresses'}.`
         : 'No matching address in the District list. Check the spelling, or choose “I can’t find the address” below.',
     };
   }
@@ -369,9 +515,11 @@ export class App {
     a.label = m.label;
     a.query = m.label;
     a.rows = [...m.rows];
+    a.dataAsOf = this.index?.dataAsOf ?? null;
     a.manual = false;
     this.draft.parcel = null;
     this.candidates = null;
+    const token = ++this.pickToken;
     const units = this.unitsAt(m);
     a.unitNote =
       m.unitMatch === 'not-found'
@@ -385,24 +533,32 @@ export class App {
     this.render();
     try {
       const t = await this.loadTable();
+      if (token !== this.pickToken) return;
+      // One live region only (#address-status, A3): no second announcement in #live.
       if (m.rows.length === 1) {
         this.draft.parcel = toRulesParcel(t.get(m.rows[0] as number), t.dataAsOf);
-        this.search.status = `Selected ${m.label}.`;
-        this.announce(`Selected ${m.label}. Zone ${this.draft.parcel.zone ?? 'not recorded'}. Property details are shown below the search box.`);
+        this.search.status = `Selected ${m.label}. Zone ${this.draft.parcel.zone ?? 'not recorded'}. Property details are shown below.`;
       } else {
         this.candidates = describeCandidates(t, m.rows);
-        this.search.status = `${m.rows.length} parcels share this address. Choose one below.`;
-        this.announce(`${m.rows.length} parcels share the address ${m.label}. Choose which one the work is on.`);
+        this.search.status = `${m.rows.length} parcels share the address ${m.label}. Choose which one the work is on, below.`;
       }
     } catch {
+      if (token !== this.pickToken) return;
       this.search.status = 'Property details could not be loaded. Try again, or enter the address yourself.';
     }
     this.render();
   }
 
   private async pickParcel(row: number): Promise<void> {
-    const t = await this.loadTable();
-    this.draft.parcel = toRulesParcel(t.get(row), t.dataAsOf);
+    const token = ++this.pickToken;
+    try {
+      const t = await this.loadTable();
+      if (token !== this.pickToken) return;
+      this.draft.parcel = toRulesParcel(t.get(row), t.dataAsOf);
+    } catch {
+      if (token !== this.pickToken) return;
+      this.search.status = 'Property details could not be loaded. Try again, or enter the address yourself.';
+    }
     this.render();
   }
 
@@ -411,10 +567,22 @@ export class App {
   private async addFiles(docId: DocumentId, files: File[]): Promise<void> {
     const errors: string[] = [];
     let added = 0;
+    const tooMany = (f: File) => {
+      const others = this.uploads.filter((u) => u.requirementId === docId && u.name !== f.name).length;
+      return others >= MAX_FILES_PER_REQUIREMENT;
+    };
+    const tooBig = (f: File) => {
+      const total = this.uploads.filter((u) => !(u.requirementId === docId && u.name === f.name)).reduce((n, u) => n + u.size, 0);
+      return total + f.size > MAX_PACKAGE_BYTES;
+    };
+    const limitMsg = (f: File) =>
+      tooMany(f)
+        ? `${f.name} was not added: one document can have at most ${MAX_FILES_PER_REQUIREMENT} files.`
+        : `${f.name} was not added: all files together would be larger than ${MAX_PACKAGE_BYTES / 1024 / 1024} MB. Remove or compress some files.`;
     for (const f of files) {
-      const count = this.uploads.filter((u) => u.requirementId === docId).length;
-      if (count >= MAX_FILES_PER_REQUIREMENT) {
-        errors.push(`${f.name} was not added: one document can have at most ${MAX_FILES_PER_REQUIREMENT} files.`);
+      // Checked before reading the file (no need to hold it in memory) ...
+      if (tooMany(f) || tooBig(f)) {
+        errors.push(limitMsg(f));
         continue;
       }
       const v = validateUpload(f, docId);
@@ -425,6 +593,11 @@ export class App {
       const bytes = new Uint8Array(await f.arrayBuffer());
       if (!hasPdfSignature(bytes.subarray(0, 1024))) {
         errors.push(`${f.name} is not a PDF: its contents do not start like a PDF file. Save or export it as PDF and try again.`);
+        continue;
+      }
+      // ... and again after the await: another selection may have added files meanwhile (N5).
+      if (tooMany(f) || tooBig(f)) {
+        errors.push(limitMsg(f));
         continue;
       }
       this.uploads = this.uploads.filter((u) => !(u.requirementId === docId && u.name === f.name));
@@ -446,6 +619,7 @@ export class App {
       if (bad >= 0) {
         for (let i = 0; i <= bad; i++) if (!this.draft.attempted.includes(i)) this.draft.attempted.push(i);
         if (bad === this.draft.step) {
+          this.freezeSummary();
           this.render();
           document.getElementById('errsum')?.focus();
         } else this.go(bad, 'errors');
@@ -455,9 +629,24 @@ export class App {
     this.packageStatus = { kind: 'busy', text: 'Building the package…' };
     this.render();
     try {
-      const res = await buildPackage({ parcel: this.draft.parcel, answers: this.compiled.answers, uploads: this.uploads }, { allowIncomplete });
+      const d = this.draft.declaration;
+      const res = await buildPackage(
+        {
+          parcel: this.draft.parcel,
+          answers: this.compiled.answers,
+          uploads: this.uploads,
+          declaration: { truthful: d.truthful, signature: d.signature, signedAt: new Date().toISOString() },
+        },
+        { allowIncomplete },
+      );
       if (!res.ok) {
-        this.packageStatus = { kind: 'error', text: `The package could not be built: ${res.completeness.missing.length} required documents are missing.` };
+        const c = res.completeness;
+        this.packageStatus = {
+          kind: 'error',
+          text: c.tooLarge
+            ? `The package could not be built: all files together are larger than ${MAX_PACKAGE_BYTES / 1024 / 1024} MB. Remove or compress some files.`
+            : `The package could not be built: ${c.missing.length} required documents are missing.`,
+        };
       } else {
         const blob = new Blob([res.zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
         const url = URL.createObjectURL(blob);
@@ -559,9 +748,12 @@ export class App {
       case 'download-incomplete':
         void this.download(true);
         return;
-      case 'tip':
-        el.closest('.tt')?.classList.toggle('open');
+      case 'tip': {
+        const id = el.getAttribute('aria-controls');
+        this.openTip = this.openTip === id ? null : id;
+        this.applyTipState();
         return;
+      }
       case 'start-over':
         if (window.confirm('Start a new application? Your answers and files in this browser will be cleared.')) {
           this.draft = blankDraft();
@@ -569,6 +761,7 @@ export class App {
           this.uploadErrors = {};
           this.candidates = null;
           this.search = { matches: [], active: -1, open: false, status: '' };
+          this.summary = null;
           this.go(0);
         }
         return;
@@ -577,14 +770,6 @@ export class App {
 
   private onKeydown(e: KeyboardEvent): void {
     const t = e.target as HTMLElement;
-    if (e.key === 'Escape') {
-      const tt = t.closest('.tt');
-      if (tt) {
-        tt.classList.add('closed');
-        tt.classList.remove('open');
-        return;
-      }
-    }
     if (t.id !== 'address-search') {
       // Enter in a text box must not submit the form unexpectedly from inside a fieldset of radios.
       return;
