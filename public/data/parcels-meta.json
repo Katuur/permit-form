@@ -1,0 +1,268 @@
+{
+ "dataAsOf": "2026-12-06",
+ "title": "West Vancouver parcel snapshot for the permit application form",
+ "generatedBy": "scripts/build-parcels.py",
+ "complete": true,
+ "parcelOffsets": {
+  "expectedTotal": 26229,
+  "pageSize": 2000,
+  "present": [
+   0,
+   2000,
+   4000,
+   6000,
+   8000,
+   10000,
+   12000,
+   14000,
+   16000,
+   18000,
+   20000,
+   22000,
+   24000,
+   26000
+  ],
+  "missing": [],
+  "shortPages": [],
+  "complete": true
+ },
+ "counts": {
+  "rawParcelRecords": 26229,
+  "parcelGroups": 24334,
+  "addressRows": 22800,
+  "strataRows": 5238,
+  "excluded": {
+   "folio-less duplicate of an assessed address": 128,
+   "no HOUSE/STREET": 637,
+   "unit COMMON": 165,
+   "unit F/S": 176,
+   "unit PARK": 344,
+   "unit TRA": 84
+  },
+  "wildfireRecords": 4823,
+  "foreshoreRecords": 1037,
+  "heritageRecords": 357
+ },
+ "joins": {
+  "wildfire": {
+   "records": 4823,
+   "nullFolio": 147,
+   "distinctFolios": 4639,
+   "matched": 4406,
+   "normalized": {
+    "padded": 1,
+    "range": 19,
+    "strata plan VR->VAS": 10,
+    "unrecognised": 2
+   },
+   "rowsFlagged": 5525,
+   "rowsByRule": {
+    "exact": 4391,
+    "same polygon": 294,
+    "strata parent folio": 424,
+    "strata plan": 416
+   },
+   "unmatchedReason": {
+    "in loaded parcels, but not an address row": 152,
+    "not in loaded parcel pages": 80,
+    "not a folio or strata plan": 1
+   },
+   "hitRate": 0.9498,
+   "unmatchedCount": 233
+  },
+  "foreshore": {
+   "records": 1037,
+   "nullFolio": 133,
+   "distinctFolios": 735,
+   "matched": 578,
+   "normalized": {
+    "range": 29,
+    "padded": 3,
+    "strata plan VR->VAS": 29
+   },
+   "rowsFlagged": 1905,
+   "rowsByRule": {
+    "exact": 566,
+    "same polygon": 762,
+    "strata parent folio": 98,
+    "strata plan": 479
+   },
+   "unmatchedReason": {
+    "in loaded parcels, but not an address row": 115,
+    "not in loaded parcel pages": 42
+   },
+   "hitRate": 0.7864,
+   "unmatchedCount": 157
+  },
+  "heritage": {
+   "records": 357,
+   "nullFolio": 14,
+   "distinctFolios": 343,
+   "matched": 327,
+   "normalized": {},
+   "rowsFlagged": 504,
+   "rowsByRule": {
+    "exact": 326,
+    "same polygon": 178
+   },
+   "unmatchedReason": {
+    "in loaded parcels, but not an address row": 16
+   },
+   "hitRate": 0.9534,
+   "statusConflicts": 0,
+   "statusCounts": {
+    "REGISTERED": 168,
+    "SUPPORT": 169,
+    "DESIGNATED & HRA": 11,
+    "NOMINATED": 2,
+    "DESIGNATED": 7
+   },
+   "unmatchedCount": 16
+  }
+ },
+ "sources": {
+  "foreshore": {
+   "layer": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/7",
+   "pages": [
+    {
+     "offset": 0,
+     "records": 1037,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/7/query?where=1%3D1&outFields=FOLIO&returnGeometry=false&resultOffset=0&resultRecordCount=2000&f=json"
+    }
+   ]
+  },
+  "heritage": {
+   "layer": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/1",
+   "pages": [
+    {
+     "offset": 0,
+     "records": 357,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/1/query?where=1%3D1&outFields=%2A&returnGeometry=true&maxAllowableOffset=0.5&geometryPrecision=1&f=json"
+    }
+   ]
+  },
+  "parcels": {
+   "layer": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0",
+   "pages": [
+    {
+     "offset": 0,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=0&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 2000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=2000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 4000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=4000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 6000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=6000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 8000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=8000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 10000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=10000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 12000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=12000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 14000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=14000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 16000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=16000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 18000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=18000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 20000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=20000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 22000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=22000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 24000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=24000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 26000,
+     "records": 229,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=26000&resultRecordCount=2000&f=json"
+    }
+   ],
+   "countUrl": "https://dwvmaps.westvancouver.ca/server/rest/services/Cadastral/PublishedService_ParcelsExternal/MapServer/0/query?where=1%3D1&returnCountOnly=true&f=json"
+  },
+  "wildfire": {
+   "layer": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/6",
+   "pages": [
+    {
+     "offset": 0,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/6/query?where=1%3D1&outFields=FOLIO&returnGeometry=false&resultOffset=0&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 2000,
+     "records": 2000,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/6/query?where=1%3D1&outFields=FOLIO&returnGeometry=false&resultOffset=2000&resultRecordCount=2000&f=json"
+    },
+    {
+     "offset": 4000,
+     "records": 823,
+     "url": "https://dwvmaps.westvancouver.ca/server/rest/services/Planning/PublishedService_PlanningExternal/MapServer/6/query?where=1%3D1&outFields=FOLIO&returnGeometry=false&resultOffset=4000&resultRecordCount=2000&f=json"
+    }
+   ]
+  }
+ },
+ "files": {
+  "parcels.json": {
+   "bytes": 3979430,
+   "gzipBytes": 401274
+  },
+  "address-index.json": {
+   "bytes": 368928,
+   "gzipBytes": 58528
+  }
+ },
+ "privacy": "No owner names or mailing addresses. Only FOLIO and ATTRIB_VALUE are read from the Heritage Status layer.",
+ "fieldNotes": {
+  "addr": "HOUSE + STREET, title-cased. Unit is separate.",
+  "unit": "UNIT from the parcel layer (strata or rental unit), null for whole lots.",
+  "isStrata": "Strata plan (VAS/LMS/BCS/EPS) or legal description says STRATA LOT.",
+  "lotAreaM2": "Sum of distinct polygon pieces (Shape.STArea()), rounded. For strata units this is the whole strata lot, not the unit.",
+  "zone": "Split-zoned lots join codes with '/', largest piece first. Address-only records (no FOLIO or PID) take zoning from the polygon (GIS_ID) they share with an assessed record.",
+  "pid/folio/legal": "null for District address points not linked to an assessment record; the form should ask the applicant for PID in that case.",
+  "built": "Year from DATE_BUILT; null when missing, unparseable or an ambiguous two-digit year.",
+  "wildfire": "Folio (or its strata parent folio, or its strata plan) listed in Planning layer 6.",
+  "foreshoreDpa": "Same rule against Planning layer 7.",
+  "heritage": "True for Registered, Designated or Designated & HRA in Planning layer 1; Support and Nominated only in heritageStatus.",
+  "nestingSiteBuffer": "null: unknown. Needs a spatial join with Environment layer 3, which these saves do not include.",
+  "watercourse": "null: no watercourse layer is published.",
+  "lot": "Not stored; display string is derived client-side from lotAreaM2.",
+  "dpArea/dpAreas": "Not stored; derive from wildfire and foreshoreDpa."
+ }
+}

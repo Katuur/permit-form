@@ -658,7 +658,8 @@ Inspections", planning "Planning", land_development "Land Development
 answers and parcel, whether answered or not (`answered` = `A[field] !==
 undefined`; for arrays, defined even if empty). The always-asked core fields
 `permit`, `applicant_role`, `applicant`, `owners`, `description` are never in
-`questions`. A field appears at most once; `rowIds` is the union of the rows of
+`questions`. `site_address` (the typed address when no parcel matched) is
+recorded by the form for the package and is not read by any rule. A field appears at most once; `rowIds` is the union of the rows of
 the conditions that hold. Where one condition lists rows for several permits
 (`building_type`, `contractor`, `contractor_business_licence`,
 `homeowner_doing_own_work`, `creek_on_site`, `grinder_pump`, `built_pre_1990`,

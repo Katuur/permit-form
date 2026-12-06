@@ -5,23 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
     <title>Building and trade permit application (test build) – West Vancouver Permit Hub</title>
-    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <a class="skip" href="#main">Skip to main content</a>
-    <div class="test-banner" role="note" data-testid="test-banner">
-      <strong>Test build.</strong> This is not an official District of West Vancouver service.
-      Nothing you enter is sent anywhere: answers stay in this browser. Please don't enter real personal information.
-    </div>
-    <header class="site-header">
-      <p class="site-name">West Vancouver Permit Hub</p>
-    </header>
-    <main id="main" tabindex="-1">
-      <h1>Apply for a building or trade permit</h1>
-      <div id="app" data-testid="app">
-        <p>The new form is being built. The current prototype is at <a href="old-prototype/">the earlier address-first prototype</a>.</p>
+    <a class="skip" href="#main">Skip to the form</a>
+    <header class="top">
+      <div class="top-in">
+        <div class="brand"><div class="logo" aria-hidden="true">WV</div><div>Apply for a building or trade permit<small>West Vancouver Permit Hub · test build</small></div></div>
       </div>
-    </main>
+    </header>
+    <div class="test-banner" role="note" data-testid="test-banner">
+      <p><b>Test build.</b> This is not an official District of West Vancouver service.
+      Nothing you enter is sent anywhere: answers stay in this browser, and the last step downloads a package to your device. Please don't enter real personal information.</p>
+    </div>
+    <div class="shell">
+      <div class="rail-col"><nav class="rail" id="rail" aria-label="Application steps"></nav></div>
+      <main id="main" tabindex="-1" data-testid="app"><noscript><p>This form needs JavaScript.</p></noscript></main>
+      <aside class="aside" id="aside" aria-label="Your requirements"></aside>
+    </div>
+    <div class="sr" id="live" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

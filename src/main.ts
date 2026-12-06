@@ -1,9 +1,20 @@
-// Application entry point. The step-by-step form (Property, Applicant and
-// contacts, Project, Scope of work, Documents, Review and submit) is built in a
-// later step; for now this only confirms the parcel snapshot can be reached.
-import { dataUrl } from './data/parcels';
+// Application entry point: the six-step applicant form (Property, Applicant and
+// contacts, Project, Scope of work, Documents, Review and submit).
+import './styles.css';
+import { App } from './ui/app';
 
-const app = document.querySelector<HTMLElement>('#app');
-if (app) {
-  app.dataset.parcelIndexUrl = dataUrl('address-index.json');
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const main = document.getElementById('main');
+const rail = document.getElementById('rail');
+const aside = document.getElementById('aside');
+const live = document.getElementById('live');
+if (main && rail && aside && live) {
+  new App({ main, rail, aside, live }, storage()).start();
 }

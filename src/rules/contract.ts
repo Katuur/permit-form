@@ -260,6 +260,12 @@ export interface Answers {
   contractor?: Contractor;
   site_contact?: Person;
   inspection_email?: string;
+  /**
+   * Address typed by the applicant when no parcel matched (parcel is null), e.g.
+   * "1234 Example Road, Unit 5, V7S 1A1". Not used by any rule; recorded so the
+   * package says where the work is. (engineer-added, UI)
+   */
+  site_address?: string;
   /** MyDistrict access code: 4–6 digits (S32 A21). Treated as a PIN. */
   mydistrict_access_code?: string;
   /** `ans.construction_value` in dollars. */

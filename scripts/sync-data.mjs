@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 mkdirSync(join(root, 'public', 'data'), { recursive: true });
-for (const f of ['parcels.json', 'address-index.json']) {
+for (const f of ['parcels.json', 'address-index.json', 'parcels-meta.json']) {
   copyFileSync(join(root, 'data', f), join(root, 'public', 'data', f));
   console.log(`copied data/${f} -> public/data/${f}`);
 }
