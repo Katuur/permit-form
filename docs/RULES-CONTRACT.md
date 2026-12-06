@@ -107,7 +107,27 @@ value, except where the table says otherwise. `variance` absent is treated as
 (`hot_water`/`both` → `'yes'`, `pv` → `'no'`).
 
 `contractor_business_licence`: when absent it is read from
-`contractor.business_licence`.
+`contractor.business_licence`, both for the rules and for the question's
+`answered` flag (§10).
+
+**Malformed input** (code review C2, C4, C6). `evaluate` and `buildPackage`
+first clean the answers (`src/rules/sanitize.ts`), because a stored draft may
+be hand-edited or out of date:
+
+- list fields keep only known values: `registered_professionals` ⊆
+  `DISCIPLINES`, `occupancy_classes` ⊆ `OCCUPANCY_CLASSES`,
+  `approvals_in_hand` ⊆ `PREREQUISITE_IDS`, duplicates removed; a non-list is
+  absent;
+- `owners` keeps only objects; `applicant`, `tenant`, `designer`,
+  `contractor`, `site_contact` and `mech` are absent unless they are objects;
+  `mech.utility_services_m` keeps only numbers ≥ 0;
+- **a negative or non-finite number is absent** (so `construction_value: -5`
+  is "not entered", never a negative fee);
+- any other list or object value is absent.
+
+`protected_trees_count: 0` (only possible before the form's `min: 1` check) is
+read as 1 in the tree fees (`F-PRE-TREE`, `F-DEP-7`, `F-PRE-FS`): the permit
+and the security are for at least one tree.
 
 ### 2.3 Traceability, flags and merging (`Traceable`)
 
@@ -806,12 +826,17 @@ signature lies wholly inside the first 1,024 bytes). Empty input → false.
 Everything happens in the browser; nothing is sent. `buildPackage(state, options)`:
 
 1. `ev = evaluate(state.parcel, state.answers)`; `c = checkCompleteness(ev, state.uploads)`.
-2. If `!c.ok && !options.allowIncomplete` → resolve `{ ok: false, completeness: c }`.
+2. If `c.tooLarge`, or `!c.ok && !options.allowIncomplete` → resolve
+   `{ ok: false, completeness: c }`. The size limit holds even with
+   `allowIncomplete` (code review C5): the zip is built in memory.
 3. Otherwise resolve `{ ok: true, fileName, zip, manifest, summaryHtml }`:
    - **Included uploads**: only valid uploads whose `requirementId` is an
-     emitted document; within each requirement, in input order. Path:
+     emitted document; within each requirement, in input order, at most
+     `MAX_FILES_PER_REQUIREMENT` (later files are left out). Path:
      `uploads/<dir>/<NN>-<safe>` where `<dir>` is the requirement id with `:`
-     replaced by `-` (`rp:structural` → `rp-structural`), `NN` the 1-based
+     replaced by `-` (`rp:structural` → `rp-structural`) and then cleaned like
+     `<safe>` (only `[a-z0-9._-]`; an empty or all-dots result becomes
+     `other`, so no entry can leave `uploads/`), `NN` the 1-based
      position within that requirement, two digits, and `<safe>` the original
      name NFKD-normalised, diacritics removed, lower-cased, every character
      outside `[a-z0-9._-]` replaced by `-`, runs of `-` collapsed, leading and
@@ -827,21 +852,27 @@ Everything happens in the browser; nothing is sent. `buildPackage(state, options
      FEE_ESTIMATE_LABEL`; `parcel`; `answers` = a copy of `state.answers`
      **without** `mydistrict_access_code`; `evaluation = ev`; `uploads` (one
      `ManifestUpload` per included file, `sha256` lower-case hex via Web
-     Crypto); `missingDocuments` = ids of `c.missing`; `complete = c.ok`.
+     Crypto); `missingDocuments` = ids of `c.missing`; `complete = c.ok`;
+     `declaration` = `{ truthful, signature (trimmed), signedAt }` from
+     `state.declaration` (`signedAt` defaults to `generatedAt`), or `null`
+     when the state has none (code review C1).
    - **fileName**: `dwv-permit-application-<slug>-<YYYY-MM-DD>.zip`, date =
      `now.toISOString().slice(0, 10)`, slug = `parcel.address_label`
      lower-cased, non-alphanumerics replaced by `-`, runs collapsed, trimmed;
-     `no-address` when parcel is null. Example: `22 Glenmore Drive` on
+     when parcel is null the same is done with `answers.site_address`, and
+     `no-address` when that is absent too. Example: `22 Glenmore Drive` on
      2026-12-06 → `dwv-permit-application-22-glenmore-drive-2026-12-06.zip`.
    - **summaryHtml**: one standalone printable HTML document: starts with
      `<!doctype html>`, `lang="en-CA"`, `<meta name="robots"
      content="noindex,nofollow">`, inline `<style>` (with print styles), **no
      `<script>`**, no external resource URLs (`src=`/`href=` to http(s) only in
      ordinary links). It shows: the `DISCLAIMER` text; the property
-     (`address_label`, PID, legal description, zone) or "No address matched";
+     (`address_label`, PID, legal description, zone) or "No address matched"
+     followed by `site_address` when the applicant typed one;
      applicant and owners; the project answers; permits; prerequisites with
      status; documents (name, when, uploaded file names or "not uploaded");
      fees with `FEE_ESTIMATE_LABEL` and the summary; warnings; next steps;
+     the declaration (ticked or not, typed name, time) or "Not signed.";
      `generatedAt`. All user text is HTML-escaped (`& < > " '`). The MyDistrict
      access code never appears in the HTML or the manifest.
    - With `allowIncomplete`, invalid uploads are left out and their
@@ -1306,3 +1337,4 @@ item is flagged with the question ids.
 | 12 | BP-ACC-001 | Kept for `work == accessory_structure`: it is the same S05 s.4.3(b) exemption (§8). |
 | 13 | BP-SFD-035 scope (code review S1) | `schedules-c` needs `isBP` (matrix "Applies to": Part 9 BP). Before, an SPR permit with `rp:fire_suppression` and no `building_type` defaulted to Part 9 and was told to provide BP Schedules C-A/C-B. |
 | 14 | BP-SFD-002/003 scope (code review S2) | Survey and site plan fire on `SFD_SCOPE` (new, addition, alteration, repair or suite work on an SFD, duplex or coach house), per the matrix "Applies to" column (BP-SFD, BP-CH, BP-SFD-ALT). Decks, pools, solar, retaining walls and accessory buildings on a house lot follow their own rows (BP-ACC-003 survey only when protected trees are cut; BP-RW-003 site plan). |
+| 15 | PRE-ENV creek branch (code review S3, open) | Kept narrower than the matrix's literal trigger (`creek_on_site OR within_15m_top_of_bank`): when `within_15m_top_of_bank == 'no'` the creek branch does not fire, because the bylaw test is development within 15 m. This is the one place the engine is less strict than the matrix text; it is to be confirmed with staff under Q-DP-8. |

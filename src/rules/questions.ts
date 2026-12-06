@@ -122,13 +122,14 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask(['new_sprinkler_system', 'sprinkler_heads_new_or_relocated'], c.isSPR, ['SPR-002', 'F-SP-1']);
   ask('gas_work', A.permit !== undefined, ['GAS-001']);
   ask('fuel_fired_or_chimney', c.isBP || c.isMECH, ['BP-OTH-003', 'GAS-002']);
-  ask('suite_rented', c.CH || c.SS, c.CH ? ['BP-CH-005'] : ['BP-SS-006']);
+  ask('suite_rented', c.CH || c.SS, [...(c.CH ? (['BP-CH-005'] as RowId[]) : []), ...(c.SS ? (['BP-SS-006'] as RowId[]) : [])]);
 
   const rec = A as Record<string, unknown>;
   return [...asked.entries()].map(([field, rowIds]) => ({
     field,
     prompt: QUESTION_PROMPTS[field] ?? String(field),
     rowIds,
-    answered: rec[field] !== undefined,
+    // §2.2: contractor_business_licence is also answered by contractor.business_licence.
+    answered: field === 'contractor_business_licence' ? c.contractorBusinessLicence !== undefined : rec[field] !== undefined,
   }));
 }

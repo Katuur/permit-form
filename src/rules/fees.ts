@@ -222,7 +222,9 @@ export function computeFees(c: Ctx, out: Out): FeeItem[] {
       unsure: t.unsureAnswers,
     });
   }
-  const treesN = c.num('protected_trees_count');
+  // A count of 0 is read as 1: the tree permit and security are for at least one tree (§2.2).
+  const rawTrees = c.num('protected_trees_count');
+  const treesN = rawTrees === null ? null : Math.max(1, rawTrees);
   if (out.pres.has('PRE-TREE')) {
     f.add('F-DEP-7', {
       amount: treesN === null ? null : Math.min(10_000, 1_000 * treesN),

@@ -28,6 +28,7 @@ import type { RuleModule } from './module';
 import { prerequisites } from './prerequisites';
 import { computeQuestions } from './questions';
 import { registeredProfessionals } from './rp';
+import { sanitizeAnswers } from './sanitize';
 import { sfd } from './sfd';
 import { smallWorks } from './small-works';
 import { trades } from './trades';
@@ -91,7 +92,9 @@ function documentPermit(id: DocumentId, c: Ctx, out: Out): PermitType {
 
 const PLANNING_PREREQS = ['PRE-WF', 'PRE-FS', 'PRE-ENV', 'PRE-CH', 'PRE-DUP', 'PRE-FC', 'PRE-HER-LC', 'PRE-UL', 'PRE-DVP'] as const;
 
-export function evaluateRules(P: Parcel | null, A: Answers): Evaluation {
+export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
+  // Never trust the shape of stored answers (§2.2): bad lists, objects and negative numbers are dropped.
+  const A = sanitizeAnswers(input);
   const c = makeCtx(P, A);
   const out = new Out();
 

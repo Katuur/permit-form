@@ -16,8 +16,9 @@ import type {
   Person,
   UploadedFile,
 } from './contract';
-import { APP_VERSION, DISCLAIMER, FEE_ESTIMATE_LABEL } from './constants';
+import { APP_VERSION, DISCLAIMER, FEE_ESTIMATE_LABEL, MAX_FILES_PER_REQUIREMENT } from './constants';
 import { evaluateRules } from './evaluate';
+import { sanitizeAnswers } from './sanitize';
 import { completeness, uploadErrors } from './upload';
 
 const esc = (s: unknown): string =>
@@ -44,9 +45,24 @@ export function safeName(original: string): string {
   return `${cut || 'file'}.pdf`;
 }
 
-export function slug(parcel: Parcel | null): string {
-  if (!parcel) return 'no-address';
-  const s = parcel.address_label
+/**
+ * Directory for a requirement inside the zip: `:` → `-`, then the same
+ * `[a-z0-9._-]` cleaning as safeName. A result made only of dots (`.`, `..`)
+ * or empty becomes `other`, so no entry can leave `uploads/` (zip-slip).
+ */
+export function safeDir(requirementId: string): string {
+  const d = requirementId
+    .replace(/:/g, '-')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return d === '' || /^\.+$/.test(d) ? 'other' : d;
+}
+
+export function slug(parcel: Parcel | null, siteAddress?: string): string {
+  const label = parcel ? parcel.address_label : (siteAddress ?? '');
+  const s = label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
@@ -60,9 +76,11 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 export async function buildApplicationPackage(state: PackageState, options: PackageOptions = {}): Promise<PackageResult> {
-  const ev = evaluateRules(state.parcel, state.answers);
+  const safeAnswers = sanitizeAnswers(state.answers);
+  const ev = evaluateRules(state.parcel, safeAnswers);
   const c = completeness(ev, state.uploads);
-  if (!c.ok && !options.allowIncomplete) return { ok: false, completeness: c };
+  // Over the package size limit the zip is never built, even for testing: it would be held in memory whole.
+  if (c.tooLarge || (!c.ok && !options.allowIncomplete)) return { ok: false, completeness: c };
 
   const now = options.now ?? new Date();
   const emitted = new Map(ev.documents.map((d) => [d.id as string, d]));
@@ -73,8 +91,9 @@ export async function buildApplicationPackage(state: PackageState, options: Pack
   for (const u of state.uploads) {
     if (!emitted.has(u.requirementId) || uploadErrors(u).length > 0) continue;
     const n = (perReq.get(u.requirementId) ?? 0) + 1;
+    if (n > MAX_FILES_PER_REQUIREMENT) continue;
     perReq.set(u.requirementId, n);
-    const dir = u.requirementId.replace(/:/g, '-');
+    const dir = safeDir(u.requirementId);
     included.push({ file: u, path: `uploads/${dir}/${String(n).padStart(2, '0')}-${safeName(u.name)}` });
   }
   const uploads: ManifestUpload[] = [];
@@ -89,8 +108,12 @@ export async function buildApplicationPackage(state: PackageState, options: Pack
     });
   }
 
-  const { mydistrict_access_code: _code, ...answers } = state.answers;
+  const { mydistrict_access_code: _code, ...answers } = safeAnswers;
   void _code;
+  const d = state.declaration;
+  const declaration: PackageManifest['declaration'] = d
+    ? { truthful: d.truthful === true, signature: String(d.signature ?? '').trim(), signedAt: d.signedAt ?? now.toISOString() }
+    : null;
   const manifest: PackageManifest = {
     format: 'dwv-permit-package/1',
     generatedAt: now.toISOString(),
@@ -101,8 +124,9 @@ export async function buildApplicationPackage(state: PackageState, options: Pack
     answers,
     evaluation: ev,
     uploads,
-    missingDocuments: c.missing.map((d) => d.id),
+    missingDocuments: c.missing.map((x) => x.id),
     complete: c.ok,
+    declaration,
   };
   const summaryHtml = renderSummary(manifest, ev, answers, included.map((i) => i.file));
 
@@ -115,11 +139,18 @@ export async function buildApplicationPackage(state: PackageState, options: Pack
 
   return {
     ok: true,
-    fileName: `dwv-permit-application-${slug(state.parcel)}-${now.toISOString().slice(0, 10)}.zip`,
+    fileName: `dwv-permit-application-${slug(state.parcel, answers.site_address)}-${now.toISOString().slice(0, 10)}.zip`,
     zip,
     manifest,
     summaryHtml,
   };
+}
+
+function declarationHtml(d: PackageManifest['declaration']): string {
+  if (!d) return '<p>Not signed.</p>';
+  const text = 'the information in this application is true and complete, and all registered owners know about this application and agree to it.';
+  return `<p>${d.truthful ? `The applicant declared that ${text}` : `<strong>Not declared:</strong> the applicant did not tick the declaration that ${text}`}</p>
+<dl><dt>Signed (typed name)</dt><dd>${esc(d.signature) || '–'}</dd><dt>Signed at</dt><dd>${esc(d.signedAt)}</dd></dl>`;
 }
 
 const money = (n: number | null): string =>
@@ -143,7 +174,9 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
     ? `<dl><dt>Address</dt><dd>${esc(p.address_label)}</dd><dt>PID</dt><dd>${esc(p.pid ?? '–')}</dd><dt>Legal description</dt><dd>${esc(
         p.legal_description ?? '–',
       )}</dd><dt>Zone</dt><dd>${esc(p.zone ?? '–')}</dd><dt>Data as of</dt><dd>${esc(p.data_as_of)}</dd></dl>`
-    : '<p>No address matched.</p>';
+    : answers.site_address
+      ? `<p>No address matched. Address entered by the applicant (staff will confirm the parcel): ${esc(answers.site_address)}</p>`
+      : '<p>No address matched.</p>';
 
   const people = `<dl><dt>Applicant</dt><dd>${person(answers.applicant) || '–'}</dd><dt>Owners</dt><dd>${
     (answers.owners ?? []).map((o) => person(o)).join('<br>') || '–'
@@ -180,6 +213,7 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
     ),
     section('Warnings', table(['Warning'], ev.warnings.map((w) => [esc(w.message)]))),
     section('Next steps', table(['Step'], ev.nextSteps.map((n) => [esc(n.text)]))),
+    section('Declaration', declarationHtml(m.declaration)),
   ].join('\n');
 
   return `<!doctype html>
@@ -187,7 +221,7 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<title>Permit application summary – ${esc(p?.address_label ?? 'No address matched')}</title>
+<title>Permit application summary – ${esc(p?.address_label ?? answers.site_address ?? 'No address matched')}</title>
 <style>
 body { font-family: system-ui, sans-serif; margin: 2rem; color: #111; }
 .banner { border: 2px solid #b00; padding: .5rem 1rem; font-weight: bold; }

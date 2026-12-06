@@ -915,10 +915,21 @@ export function checkCompleteness(evaluation: Evaluation, uploads: UploadedFile[
 // Application package (RULES-CONTRACT.md §11)
 // =====================================================================
 
+export interface PackageDeclaration {
+  /** The applicant ticked "true and complete". */
+  truthful: boolean;
+  /** The applicant's typed name. */
+  signature: string;
+  /** ISO 8601 time of signing. Default: the package's generatedAt. */
+  signedAt?: string;
+}
+
 export interface PackageState {
   parcel: Parcel | null;
   answers: Answers;
   uploads: UploadedFile[];
+  /** The Review-step declaration, recorded in the manifest and the summary (code review C1). */
+  declaration?: PackageDeclaration;
 }
 
 export interface PackageOptions {
@@ -956,6 +967,8 @@ export interface PackageManifest {
   /** Ids of 'application' documents with no valid upload (empty when complete). */
   missingDocuments: DocumentId[];
   complete: boolean;
+  /** The signed declaration, or null when the state had none. */
+  declaration: { truthful: boolean; signature: string; signedAt: string } | null;
 }
 
 export type PackageResult =
