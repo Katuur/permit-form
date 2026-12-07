@@ -12,8 +12,27 @@
   <body>
     <a class="skip" href="#main">Skip to the form</a>
     <header class="top">
+      <svg class="top-art" aria-hidden="true" focusable="false" viewBox="0 0 640 200" preserveAspectRatio="xMaxYMax slice">
+        <defs>
+          <linearGradient id="art-far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f86c6" stop-opacity=".55"/><stop offset="1" stop-color="#2f86c6" stop-opacity="0"/></linearGradient>
+          <linearGradient id="art-near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a6aa8" stop-opacity=".85"/><stop offset="1" stop-color="#0d3d66" stop-opacity=".2"/></linearGradient>
+        </defs>
+        <path d="M0 200V128l70-46 52 30 78-74 64 52 40-22 92 84 60-40 80 46 104-70v112z" fill="url(#art-far)"/>
+        <path d="M120 200v-44l80-50 46 26 70-58 90 76 52-28 76 44 106-56v90z" fill="url(#art-near)"/>
+        <path d="M0 176c54-14 106-14 160 0s106 14 160 0 106-14 160 0 106 14 160 0" fill="none" stroke="#00b2f0" stroke-opacity=".55" stroke-width="3"/>
+        <path d="M0 192c54-12 106-12 160 0s106 12 160 0 106-12 160 0 106 12 160 0" fill="none" stroke="#a8d6f8" stroke-opacity=".35" stroke-width="2"/>
+        <circle cx="520" cy="44" r="18" fill="#a8d6f8" fill-opacity=".25"/>
+      </svg>
       <div class="top-in">
-        <div class="brand"><div class="logo" aria-hidden="true">WV</div><div>Apply for a building or trade permit<small>West Vancouver Permit Hub · test build</small></div></div>
+        <div class="brand">
+          <svg class="logo" aria-hidden="true" focusable="false" viewBox="0 0 48 48">
+            <defs><linearGradient id="mark-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00b2f0"/><stop offset="1" stop-color="#0072bb"/></linearGradient></defs>
+            <rect width="48" height="48" rx="14" fill="url(#mark-g)"/>
+            <path d="M9 30l9-11 6 7 5-5 10 9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 37c4-2.5 8-2.5 12 0s8 2.5 12 0 4-2 6-1" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <div class="brand-text"><span class="brand-kicker">West Vancouver Permit Hub</span><span class="brand-title">Apply for a building or trade permit</span><small>Test build</small></div>
+        </div>
       </div>
     </header>
     <div class="test-banner" role="region" aria-label="Test build notice" data-testid="test-banner">
