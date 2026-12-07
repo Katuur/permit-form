@@ -17,12 +17,12 @@ import {
   searchAddresses,
   toRulesParcel,
 } from '../data/parcels';
-import type { DocumentId, MechanicalQuantities, QuestionField, UploadedFile } from '../rules/contract';
+import type { Answers, DocumentId, MechanicalQuantities, QuestionField, UploadedFile } from '../rules/contract';
 import { MAX_FILES_PER_REQUIREMENT, MAX_PACKAGE_BYTES, buildPackage, hasPdfSignature, validateUpload } from '../rules/contract';
 import { STEPS, specFor } from './fields';
 import { morphInto } from './morph';
 import { suggestions } from './prefill';
-import { type Compiled, type Draft, type OwnerDraft, blankDraft, compile, loadDraft, saveDraft } from './state';
+import { type Compiled, type Draft, type OwnerDraft, blankDraft, compile, loadDraft, saveDraft, setPermit } from './state';
 import { type Problem, firstInvalidStep, validateStep } from './validate';
 import { asideView, formView, railView, requirementCounts, type RequirementCounts, type ViewModel } from './views';
 
@@ -342,6 +342,10 @@ export class App {
   // ---------------------------------------------------------------- state updates
 
   private setPath(path: string, value: unknown): void {
+    if (path === 'values.permit') {
+      setPermit(this.draft, value === '' ? undefined : (value as Answers['permit']));
+      return;
+    }
     const parts = path.split('.');
     let obj = this.draft as unknown as Record<string, unknown>;
     for (const p of parts.slice(0, -1)) {
@@ -735,7 +739,7 @@ export class App {
       }
       case 'switch-demo': {
         // M4: only demolishing → a demolition permit; the other answers stay in the draft.
-        this.draft.values.permit = 'DEMO';
+        setPermit(this.draft, 'DEMO');
         if (this.draft.values.work === 'demolition_only') delete this.draft.values.work;
         this.render();
         this.announce('Changed to a demolition permit.');

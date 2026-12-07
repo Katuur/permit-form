@@ -2,7 +2,7 @@
  * Draft state and the step from raw form values to the `Answers` the rules
  * engine reads. Pure apart from the localStorage helpers at the end.
  */
-import type { Answers, ElScope, Evaluation, MechScope, Owner, Parcel, Person } from '../rules/contract';
+import type { Answers, Contractor, ElScope, Evaluation, MechScope, Owner, Parcel, Person } from '../rules/contract';
 import { PREREQUISITE_IDS, evaluate } from '../rules/contract';
 import { TRADE_WHERE, tradeWork } from '../rules/derive';
 import { sanitizeAnswers } from '../rules/sanitize';
@@ -89,6 +89,25 @@ export function blankDraft(): Draft {
     showSources: false,
     expanded: [],
   };
+}
+
+/** Contractor fields that belong to one trade permit: the EC licence or TQ number, and the FSR (S46 J6). */
+const TRADE_CONTACT_FIELDS = ['trade_licence', 'fsr_name', 'fsr_number', 'fsr_class'] as const;
+
+/**
+ * Applicant walkthrough 2, B-1: set the permit and, when it changes, clear the contractor's
+ * permit-specific fields. An electrical contractor licence must not reappear as a plumber's TQ
+ * number, and an FSR must not stay in the application with no field on screen. The contractor's
+ * name, contact details and business licence stay, for the applicant to check on the contacts step.
+ */
+export function setPermit(d: Draft, permit: Answers['permit']): void {
+  const before = d.values.permit;
+  if (permit === undefined) delete d.values.permit;
+  else d.values.permit = permit;
+  if (before === permit || !d.values.contractor) return;
+  const c = { ...d.values.contractor };
+  for (const k of TRADE_CONTACT_FIELDS) delete c[k];
+  d.values.contractor = c;
 }
 
 /** Fields that are always part of the application (never follow-up questions). */
@@ -228,10 +247,17 @@ export function compile(d: Draft): Compiled {
     const needs = contactNeeds(next, ev);
     if (!needs.designer.shown) delete next.designer;
     if (!needs.contractor.shown) delete next.contractor;
-    else if (!needs.contractor.tradeLicence && next.contractor?.trade_licence) {
-      const { trade_licence: _t, ...rest } = next.contractor;
-      void _t;
-      if (cleanPerson(rest)) next.contractor = rest;
+    else if (next.contractor) {
+      // Applicant walkthrough 2, B-1: only the contractor fields on screen go into the application. The
+      // trade licence has a field only on trade permits; the FSR block only on an electrical permit.
+      const { trade_licence, fsr_name, fsr_number, fsr_class, ...rest } = next.contractor;
+      const kept: Contractor = {
+        ...rest,
+        ...(needs.contractor.tradeLicence && trade_licence ? { trade_licence } : {}),
+        ...(next.permit === 'EL' ? { fsr_name, fsr_number, fsr_class } : {}),
+      };
+      const clean = cleanPerson(kept);
+      if (clean) next.contractor = clean;
       else delete next.contractor;
     }
     if (!needs.siteContact.shown) delete next.site_contact;
