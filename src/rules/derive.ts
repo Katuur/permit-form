@@ -289,6 +289,19 @@ export function stateOf(existing: ExistingBuilding | null, type: BuildingType | 
   }
 }
 
+/** The record's building type when it is trusted enough to pre-fill (high or medium). */
+export function recordType(d: Derived): BuildingType | null {
+  return d.confidence === 'high' || d.confidence === 'medium' ? d.buildingType : null;
+}
+
+/**
+ * Table C state for these answers: what stands on the lot (answer, else
+ * record), the record's building type (else the answer's) and the strata kind.
+ */
+export function propertyState(d: Derived, existingAnswer: ExistingBuilding | undefined, typeAnswer: BuildingType | undefined): PropertyState | null {
+  return stateOf(existingAnswer ?? d.existing, recordType(d) ?? typeAnswer, d.strataKind);
+}
+
 // ------------------------------------------------------------------ Table C: allowed BP work
 
 /** ✓ offered, ◐ offered with a staff-to-confirm note, – hidden (reachable through "My project isn't listed"). */

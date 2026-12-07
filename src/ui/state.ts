@@ -2,10 +2,13 @@
  * Draft state and the step from raw form values to the `Answers` the rules
  * engine reads. Pure apart from the localStorage helpers at the end.
  */
-import type { Answers, Evaluation, Owner, Parcel, Person } from '../rules/contract';
+import type { Answers, ElScope, Evaluation, MechScope, Owner, Parcel, Person } from '../rules/contract';
 import { PREREQUISITE_IDS, evaluate } from '../rules/contract';
+import { TRADE_WHERE, tradeWork } from '../rules/derive';
 import { sanitizeAnswers } from '../rules/sanitize';
 import { contactNeeds } from './contacts';
+import { applyHigh, recordSources, suggestions } from './prefill';
+import { workSummary } from './summary';
 
 export type OwnerKind = 'person' | 'company' | 'strata';
 
@@ -34,9 +37,14 @@ export interface AddressDraft {
 /**
  * Draft format. Version 1 had the steps in the order Property, Applicant and
  * contacts, Project, Scope, Documents, Review; version 2 moved the contacts
- * after the scope (see STEPS).
+ * after the scope (see STEPS). Version 3 (workflow audit) keeps the step
+ * order and changes values: the trade "Where is the work?" (`trade_where`)
+ * replaces `work` on trade permits, the electrical and plumbing scope
+ * multi-selects replace their yes/no questions, the typed description becomes
+ * the notes under a generated summary, and `expanded` records which
+ * "Change" / "My project isn't listed" controls are open (see migrateV2Values).
  */
-export const DRAFT_VERSION = 2;
+export const DRAFT_VERSION = 3;
 
 /** Version-1 step index → current step index. */
 export const V1_STEP_MAP: readonly number[] = [0, 3, 1, 2, 4, 5];
@@ -56,6 +64,12 @@ export interface Draft {
   /** Steps on which the applicant pressed Continue (errors are shown only there). */
   attempted: number[];
   showSources: boolean;
+  /**
+   * Controls the applicant opened: a field key ("building_type") shows the
+   * full radio list instead of the District-records card; "<field>:all" shows
+   * the options hidden for this property ("My project isn't listed").
+   */
+  expanded: string[];
 }
 
 export function blankDraft(): Draft {
@@ -70,14 +84,17 @@ export function blankDraft(): Draft {
     declaration: { truthful: false, signature: '' },
     attempted: [],
     showSources: false,
+    expanded: [],
   };
 }
 
 /** Fields that are always part of the application (never follow-up questions). */
 export const CORE_FIELDS: readonly (keyof Answers)[] = [
   'permit', 'applicant_role', 'applicant', 'owners', 'description', 'tenant', 'designer', 'contractor', 'site_contact',
-  'inspection_email', 'site_address', 'professionals',
+  'inspection_email', 'site_address', 'professionals', 'notes', 'existing_building', 'contractor_is_applicant', 'record_sources',
 ];
+
+const TRADES = ['EL', 'MECH', 'SPR'];
 
 function cleanPerson<T extends Person>(p: T | undefined): T | undefined {
   if (!p) return undefined;
@@ -101,6 +118,8 @@ export function manualAddressText(a: AddressDraft): string {
 export interface Compiled {
   answers: Answers;
   evaluation: Evaluation;
+  /** The summary of work generated from the answers (C4); `answers.description` is this unless the applicant edited it. */
+  generatedSummary: string;
 }
 
 /**
@@ -109,14 +128,23 @@ export interface Compiled {
  * remove further questions, so this repeats until nothing changes.
  */
 export function compile(d: Draft): Compiled {
-  const v = d.values;
+  const sugg = suggestions(d.parcel, d.values);
+  // High-confidence record values stand in for answers the applicant has not given (C1, C6).
+  const v = applyHigh(d.values, sugg);
   const a: Answers = { ...v };
+  const trade = TRADES.includes(v.permit ?? '');
+  // Trade permits: "Where is the work?" is mapped onto `work`, so RENO and EL-011 keep working (C2).
+  if (trade) {
+    const w = tradeWork(v.trade_where);
+    if (w) a.work = w;
+    else delete a.work;
+  } else delete a.trade_where;
   for (const k of ['applicant', 'designer', 'site_contact', 'contractor', 'tenant'] as const) {
     const p = cleanPerson(v[k] as Person | undefined);
     if (p) (a as Record<string, unknown>)[k] = p;
     else delete a[k];
   }
-  for (const k of ['description', 'inspection_email', 'business_name', 'operation_type'] as const) {
+  for (const k of ['description', 'notes', 'inspection_email', 'business_name', 'operation_type'] as const) {
     const s = v[k];
     if (typeof s === 'string' && s.trim()) a[k] = s.trim();
     else delete a[k];
@@ -136,6 +164,11 @@ export function compile(d: Draft): Compiled {
   }
   if (Object.keys(pros).length) a.professionals = pros;
   else delete a.professionals;
+  // A contractor applying for their own permit enters themselves once (M15).
+  if (v.contractor_is_applicant === true && (v.applicant_role === 'contractor' || v.applicant_role === 'demolition_contractor') && a.applicant) {
+    const { name, company, address, postal_code, phone, cell, email } = a.applicant;
+    a.contractor = cleanPerson({ ...(a.contractor ?? { name: '' }), name, company, address, postal_code, phone, cell, email });
+  } else delete a.contractor_is_applicant;
   // A tenant applicant is the tenant; otherwise the optional tenant block (tenant improvements).
   if (v.applicant_role === 'tenant') {
     if (a.applicant) a.tenant = { ...a.applicant };
@@ -154,10 +187,10 @@ export function compile(d: Draft): Compiled {
     const next: Answers = {};
     for (const [k, val] of Object.entries(cur)) {
       if (val === undefined) continue;
-      if ((CORE_FIELDS as readonly string[]).includes(k) || asked.has(k)) (next as Record<string, unknown>)[k] = val;
+      if ((CORE_FIELDS as readonly string[]).includes(k) || asked.has(k) || (trade && (k === 'work' || k === 'trade_where'))) (next as Record<string, unknown>)[k] = val;
     }
     // Multi-selects count as answered once shown (an empty list means "none").
-    for (const f of ['registered_professionals', 'approvals_in_hand'] as const) {
+    for (const f of ['registered_professionals', 'approvals_in_hand', 'el_scope', 'mech_scope'] as const) {
       if (asked.has(f) && next[f] === undefined) (next as Record<string, unknown>)[f] = [];
     }
     if (next.approvals_in_hand) {
@@ -188,7 +221,13 @@ export function compile(d: Draft): Compiled {
     ev = evaluate(d.parcel, cur);
     if (same) break;
   }
-  return { answers: cur, evaluation: ev };
+  // Not read by any rule: the generated summary (unless the applicant edited it) and where record values came from.
+  const generated = workSummary(cur, d.parcel);
+  if (!cur.description && generated) cur.description = generated;
+  const sources = recordSources(cur, d.values, sugg);
+  if (sources.length) cur.record_sources = sources;
+  else delete cur.record_sources;
+  return { answers: cur, evaluation: ev, generatedSummary: generated };
 }
 
 // ------------------------------------------------------------------ storage
@@ -225,8 +264,51 @@ function parcelOk(p: unknown): p is Parcel {
  * not a version-1 or version-2 object at all. A version-1 draft (the old
  * step order) is read with its step indexes mapped to the current order.
  */
+/**
+ * Map the values of a version-1 or version-2 draft to version 3 (workflow
+ * audit). Nothing the applicant typed is lost: the old answers stay in the
+ * draft (they come back if the applicant changes their mind), and the new
+ * fields are filled from them where the meaning is the same.
+ */
+export function migrateV2Values(values: Answers): Answers {
+  const v: Answers = { ...values };
+  // C4: the typed description becomes the notes; the summary is generated from the answers.
+  if (typeof v.description === 'string' && v.description.trim() && v.notes === undefined) {
+    v.notes = v.description;
+    delete v.description;
+  }
+  const trade = TRADES.includes(v.permit ?? '');
+  // C2: trade permits ask "Where is the work?" instead of the building-permit work list.
+  if (trade && v.trade_where === undefined && v.work !== undefined) {
+    v.trade_where = v.work === 'new' ? 'new_building' : 'existing_building';
+  }
+  // M10: the electrical yes/no answers become the scope multi-select (only what they say for sure).
+  if (v.permit === 'EL' && v.el_scope === undefined) {
+    const s: ElScope[] = [];
+    if (v.is_heat_pump_only === 'yes') s.push('heat_pump');
+    if (v.ev_charger === 'yes') s.push('ev_charger');
+    if (v.el_new_or_relocated_service === 'yes') s.push('main_service');
+    if (v.el_temporary_service === 'yes') s.push('temporary_service');
+    // "Heat pump, generator, AC or EV" without saying which: left for the applicant to tick.
+    if (s.length) v.el_scope = s;
+  }
+  // M8: the plumbing yes/no answers become the scope multi-select.
+  if (v.permit === 'MECH' && v.mech_scope === undefined) {
+    const s: MechScope[] = [];
+    if (typeof v.mech?.fixtures === 'number') s.push('fixtures');
+    if (typeof v.mech?.repipe_units === 'number') s.push('repipe');
+    if (v.drainage_work === 'yes') s.push('drainage');
+    if (v.hydronic_heating === 'yes') s.push('hydronic');
+    if (v.geothermal === 'ground' || v.geothermal === 'ocean') s.push('geothermal');
+    if (v.lawn_sprinkler_backflow === 'yes') s.push('lawn_sprinkler');
+    if (v.grease_interceptor === 'yes') s.push('grease_interceptor');
+    if (s.length) v.mech_scope = s;
+  }
+  return v;
+}
+
 export function normalizeDraft(raw: unknown): Draft | null {
-  if (!isObj(raw) || (raw.version !== 1 && raw.version !== DRAFT_VERSION)) return null;
+  if (!isObj(raw) || (raw.version !== 1 && raw.version !== 2 && raw.version !== DRAFT_VERSION)) return null;
   // Version 1 stored step indexes in the old order: map them to the current one.
   const mapStep = (i: number): number => (raw.version === 1 ? (V1_STEP_MAP[i] ?? i) : i);
   const b = blankDraft();
@@ -248,8 +330,11 @@ export function normalizeDraft(raw: unknown): Draft | null {
     address.label = null;
     address.rows = [];
   }
-  const { mydistrict_access_code: _pin, ...values } = sanitizeAnswers(raw.values);
+  const { mydistrict_access_code: _pin, ...clean } = sanitizeAnswers(raw.values);
   void _pin;
+  const values = raw.version === DRAFT_VERSION ? clean : migrateV2Values(clean);
+  if (typeof values.trade_where === 'string' && !(TRADE_WHERE as readonly string[]).includes(values.trade_where)) delete values.trade_where;
+  if (values.existing_building !== undefined && !['none', 'principal', 'outbuilding_only'].includes(values.existing_building)) delete values.existing_building;
   const kinds: OwnerKind[] = ['person', 'company', 'strata'];
   const owners: OwnerDraft[] = Array.isArray(raw.owners)
     ? raw.owners.filter(isObj).map((o) => {
@@ -274,6 +359,7 @@ export function normalizeDraft(raw: unknown): Draft | null {
     declaration: { truthful: decl.truthful === true, signature: str(decl.signature) },
     attempted: ints(raw.attempted).filter((i) => i <= last).map(mapStep),
     showSources: raw.showSources === true,
+    expanded: Array.isArray(raw.expanded) ? raw.expanded.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 

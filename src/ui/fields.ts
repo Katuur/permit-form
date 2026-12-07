@@ -4,18 +4,22 @@
  * District paper form ("DWV form") or new in the online form ("New").
  * The question text defaults to the prompt evaluate() returns.
  */
-import type { Answers, QuestionField } from '../rules/contract';
-import { BUILDING_TYPES, DISCIPLINES, OCCUPANCY_CLASSES, WORK_TYPES } from '../rules/contract';
+import type { Answers, Evaluation, QuestionField, QuestionItem } from '../rules/contract';
+import { TRADE_WHERE } from '../rules/derive';
+import { BUILDING_TYPES, DISCIPLINES, EL_SCOPES, MECH_SCOPES, OCCUPANCY_CLASSES, WORK_TYPES } from '../rules/contract';
 import {
   BUILDING_TYPE_LABELS,
   DEMOLITION_STRUCTURE_LABELS,
   DISCIPLINE_LABELS,
+  EL_SCOPE_LABELS,
   ENERGY_PATH_LABELS,
   GEOTHERMAL_LABELS,
+  MECH_SCOPE_LABELS,
   OCCUPANCY_LABELS,
   ROCK_LABELS,
   SOLAR_LABELS,
   STORM_OUTLET_LABELS,
+  TRADE_WHERE_LABELS,
   VARIANCE_LABELS,
   WORK_LABELS,
 } from './labels';
@@ -30,8 +34,8 @@ export type StepId = 'property' | 'people' | 'project' | 'scope' | 'documents' |
  */
 export const STEPS: { id: StepId; label: string; title: string }[] = [
   { id: 'property', label: 'Property', title: 'Where is the work?' },
-  { id: 'project', label: 'Project', title: 'What are you applying for?' },
-  { id: 'scope', label: 'Scope of work', title: 'Tell us about the scope' },
+  { id: 'project', label: 'Permit and work', title: 'What are you applying for?' },
+  { id: 'scope', label: 'Project details', title: 'Tell us about the work' },
   { id: 'people', label: 'Applicant and contacts', title: 'Who is involved?' },
   { id: 'documents', label: 'Documents', title: 'Permits and documents' },
   { id: 'review', label: 'Review and download', title: 'Check and download' },
@@ -98,6 +102,8 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   // ---- Project: the building
   building_type: { step: P, section: 'The building', kind: 'choice', src: 'form', options: opts(BUILDING_TYPE_LABELS, BUILDING_TYPES) },
   work: { step: P, section: 'The building', kind: 'choice', src: 'form', label: 'What type of work is it?', options: opts(WORK_LABELS, WORK_TYPES) },
+  // Trade permits: "Where is the work?" (workflow audit Table D), mapped onto `work` by compile().
+  trade_where: { step: P, section: 'The building', kind: 'choice', src: 'new', label: 'Where is the work?', options: opts(TRADE_WHERE_LABELS, TRADE_WHERE) },
   code_part: {
     step: P, section: 'The building', kind: 'choice', src: 'form',
     hint: 'Part 9 is for houses and smaller, simpler buildings. Part 3 is for larger buildings and for uses like assembly halls, care homes or high-hazard industry. Not sure? Your architect or designer can tell you.',
@@ -111,7 +117,13 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   business_name: { step: P, section: 'The building', kind: 'text', src: 'form', optional: true, label: 'Name of the business on the premises' },
   operation_type: { step: P, section: 'The building', kind: 'text', src: 'form', optional: true, label: 'Type of operation on the premises', hint: 'For example: restaurant, hair salon, dental office.' },
   change_of_use: { step: P, section: 'The building', kind: 'yn', src: 'new', hint: 'For example, a shop becoming a restaurant, or offices becoming a daycare.' },
-  homeowner_doing_own_work: { step: P, section: 'The building', kind: 'yn', src: 'form', label: 'Are you a homeowner doing the work yourself?', unsure: false },
+  interior_only: {
+    step: P, section: 'The building', kind: 'yn', src: 'new',
+    label: 'Is all of the work inside the building, with no change to the outside, the lot or the floor area?',
+    hint: 'If yes, we will not ask about creeks, trees, excavation, driveways or variances. Staff will confirm. Not sure? Choose “Not sure” and we will ask.',
+  },
+  // Asked on the contacts step, next to the contractor (workflow audit M16).
+  homeowner_doing_own_work: { step: 'people', section: 'Who is applying', kind: 'yn', src: 'form', label: 'Are you a homeowner doing the work yourself?', hint: 'Homeowner permits are for your own single-family home. Otherwise a licensed contractor takes out the permit.', unsure: false },
 
   // ---- Project: existing building
   built_pre_1990: { step: P, section: 'Existing building', kind: 'yn', src: 'form', label: 'Was the existing building built before 1990?', hint: 'The District record does not have the year built for this property. Older buildings may contain asbestos or lead.' },
@@ -125,7 +137,8 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
 
   // ---- Project: size and value
   construction_value: { step: P, section: 'Size and value', kind: 'number', src: 'form', unit: '$', label: 'Construction value ($)', hint: 'Your best estimate of the total cost, including labour and materials. Staff may correct it after plan review.' },
-  electrical_value: { step: P, section: 'Size and value', kind: 'number', src: 'form', unit: '$', optional: true, label: 'Value of the electrical work ($)', hint: 'Materials, fixtures and labour. Leave blank to estimate it as 4% of the construction value.' },
+  electrical_value: { step: P, section: 'Size and value', kind: 'number', src: 'form', unit: '$', label: 'Value of the electrical work ($)', hint: 'Materials, fixtures and labour. Used for the permit fee.' },
+  electrical_value_estimate: { step: P, section: 'Size and value', kind: 'yn', src: 'form', unsure: false, label: 'Is this value an estimate only?' },
   storeys: { step: P, section: 'Size and value', kind: 'number', src: 'new', integer: true, min: 1, label: 'Number of storeys', hint: 'Not counting a basement.' },
   has_basement: { step: P, section: 'Size and value', kind: 'yn', src: 'new' },
   building_floor_area_m2: { step: P, section: 'Size and value', kind: 'number', src: 'new', unit: 'm²', label: 'Total floor area of the building after the work (m²)' },
@@ -219,6 +232,8 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   awning_over_public_property: { step: S, section: 'Design and professionals', kind: 'yn', src: 'new', label: 'Will an awning or canopy project over public property?' },
 
   // ---- Scope: electrical
+  el_scope: { step: S, section: 'Electrical', kind: 'multi', src: 'form', label: 'What does the electrical work include?', hint: 'Choose all that apply.', options: opts(EL_SCOPE_LABELS, EL_SCOPES) },
+  el_service_type: { step: S, section: 'Electrical', kind: 'choice', src: 'form', label: 'Is the service overhead or underground?', options: [{ value: 'overhead', label: 'Overhead' }, { value: 'underground', label: 'Underground' }] },
   heat_pump_generator_ac_ev: { step: S, section: 'Electrical', kind: 'yn', src: 'form' },
   is_heat_pump_only: { step: S, section: 'Electrical', kind: 'yn', src: 'new', label: 'Is the work only a heat pump installation?' },
   ev_charger: { step: S, section: 'Electrical', kind: 'yn', src: 'form' },
@@ -226,6 +241,7 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   el_temporary_service: { step: S, section: 'Electrical', kind: 'yn', src: 'form', label: 'Do you need a temporary construction power service?' },
 
   // ---- Scope: plumbing, gas, sprinklers
+  mech_scope: { step: S, section: 'Plumbing, gas and sprinklers', kind: 'multi', src: 'form', label: 'What does the work include?', hint: 'Choose all that apply. We ask only about the parts you choose.', options: opts(MECH_SCOPE_LABELS, MECH_SCOPES) },
   hydronic_heating: { step: S, section: 'Plumbing, gas and sprinklers', kind: 'yn', src: 'form', label: 'Is there radiant hot water (hydronic) heating?' },
   geothermal: { step: S, section: 'Plumbing, gas and sprinklers', kind: 'choice', src: 'form', label: 'Is there a geothermal system?', options: opts(GEOTHERMAL_LABELS) },
   mech: { step: S, section: 'Plumbing, gas and sprinklers', kind: 'mech', src: 'form', optional: true, label: 'Plumbing, drainage and hot water quantities', hint: 'Used for the fee estimate. Leave blank anything that does not apply.' },
@@ -258,6 +274,38 @@ export const MECH_FIELDS: { key: string; label: string; kind: 'number' | 'check'
   { key: 'sprinkler_devices', label: 'Standpipes, fire department connections and alarm or flow devices', kind: 'number' },
 ];
 
+/** The mechanical quantity inputs that apply (workflow audit M8, M9): by permit, scope and building type. */
+export function mechFieldsFor(v: Answers): typeof MECH_FIELDS {
+  if (v.permit === 'SPR') return MECH_FIELDS.filter((f) => f.key === 'sprinkler_devices');
+  const scope = v.mech_scope;
+  const house = v.building_type === 'sfd' || v.building_type === 'duplex' || v.building_type === 'coach_house';
+  const want = (key: string): boolean => {
+    switch (key) {
+      case 'sprinkler_devices':
+        return false;
+      case 'fixtures':
+        return !scope || scope.includes('fixtures');
+      case 'repipe_units':
+        return v.building_type === 'multi_family' && (!scope || scope.includes('repipe'));
+      case 'pool_hot_tub':
+        return !scope || scope.includes('fixtures');
+      case 'drain_tile':
+      case 'roof_drainage':
+        return house && (!scope || scope.includes('drainage'));
+      case 'drain_tile_m':
+      case 'rainwater_leaders':
+        return !house && (!scope || scope.includes('drainage'));
+      case 'utility_services_m':
+        return !scope || scope.includes('drainage') || scope.includes('water_service');
+      case 'hot_water_input_kbtu':
+        return !scope || scope.includes('hydronic');
+      default:
+        return true;
+    }
+  };
+  return MECH_FIELDS.filter((f) => want(f.key));
+}
+
 export function specFor(field: QuestionField): FieldSpec {
   return FIELD_SPECS[field] ?? { step: 'scope', section: 'Design and professionals', kind: 'yn', src: 'new' };
 }
@@ -272,6 +320,20 @@ export function specIn(field: QuestionField, v: Answers): FieldSpec {
   if (field === 'construction_value' && v.permit === 'DEMO') {
     return { ...spec, label: 'Cost of the demolition work ($)', hint: 'Your best estimate, including labour, disposal and equipment.' };
   }
+  // M6: on an electrical permit the suite question is about the existing house too.
+  if (field === 'includes_secondary_suite' && v.permit === 'EL') {
+    return { ...spec, label: 'Does the house have, or will this work create, a secondary suite?', hint: undefined };
+  }
+  if (field === 'mech' && v.permit === 'SPR') {
+    return { ...spec, label: 'Standpipes, fire department connections and alarm or flow devices', hint: 'Used for the fee estimate. Leave blank if there are none.' };
+  }
+  if (field === 'mech' && v.permit === 'MECH') {
+    return { ...spec, label: 'Quantities for the fee estimate', hint: 'Only the parts of the work you chose above.' };
+  }
+  // With the scope multi-select, geothermal is ticked there: the question is only which kind.
+  if (field === 'geothermal' && v.permit === 'MECH' && v.mech_scope) {
+    return { ...spec, label: 'Which kind of geothermal system?', options: spec.options?.filter((o) => o.value !== 'none') };
+  }
   return spec;
 }
 
@@ -279,4 +341,20 @@ export function specIn(field: QuestionField, v: Answers): FieldSpec {
 export function isUnsureFollowUp(field: QuestionField, v: Answers): boolean {
   const parent = specFor(field).parent;
   return parent !== undefined && (v as Record<string, unknown>)[parent] === 'unknown';
+}
+
+const TRADE = ['EL', 'MECH', 'SPR'];
+
+/**
+ * The questions the form shows: evaluate()'s questions, except that a trade
+ * permit shows "Where is the work?" (`trade_where`) instead of the
+ * building-permit `work` list (workflow audit C2, M1). Always asked on a trade
+ * permit, whatever the year built.
+ */
+export function shownQuestions(ev: Evaluation, v: Answers): QuestionItem[] {
+  if (!TRADE.includes(v.permit ?? '')) return ev.questions;
+  const qs = ev.questions.filter((q) => q.field !== 'work');
+  const at = Math.max(0, qs.findIndex((q) => q.field === 'building_type') + 1);
+  qs.splice(at, 0, { field: 'trade_where', prompt: 'Where is the work?', rowIds: ['EL-011'], answered: v.trade_where !== undefined });
+  return qs;
 }

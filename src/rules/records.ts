@@ -7,7 +7,7 @@
  * Only impossible building type × work pairs stop the application (M3).
  */
 import type { RowId } from './contract';
-import { allowedDemolitionStructures, homeownerNeedsStaff, stateOf, workConflictsWithState, workNeedsStaff, workTypeConflict, zoneMismatch } from './derive';
+import { allowedDemolitionStructures, homeownerNeedsStaff, propertyState, recordType, workConflictsWithState, workNeedsStaff, workTypeConflict, zoneMismatch } from './derive';
 import { and, bool, type Ctx, type Out } from './engine';
 import type { RuleModule } from './module';
 import { INTERIOR_WORK } from './questions';
@@ -22,11 +22,11 @@ export const records: RuleModule = {
 
     // C1, C6, M5: the applicant changed a value the records give.
     const typeRow: RowId = c.isEL ? 'EL-001' : c.isMECH || c.isSPR ? 'MECH-001' : 'BP-ALL-001';
-    const recordType = D.confidence === 'high' || D.confidence === 'medium' ? D.buildingType : null;
+    const recType = recordType(D);
     const typeDiffers =
-      (c.isBP || c.isTrade) && recordType !== null && A.building_type !== undefined && A.building_type !== recordType && !c.work('new') &&
+      (c.isBP || c.isTrade) && recType !== null && A.building_type !== undefined && A.building_type !== recType && !c.work('new') &&
       // An accessory building or a coach house on a house lot is the work, not a different building.
-      !(recordType === 'sfd' && (A.building_type === 'accessory' || A.building_type === 'coach_house'));
+      !(recType === 'sfd' && (A.building_type === 'accessory' || A.building_type === 'coach_house'));
     const existingDiffers = c.permit !== undefined && A.existing_building !== undefined && D.existing !== null && A.existing_building !== D.existing;
     const s = A.demolition_structure;
     const minor = s === 'garage_carport' || s === 'accessory' || s === 'retaining_wall' || s === 'other';
@@ -40,7 +40,7 @@ export const records: RuleModule = {
 
     // C3: work the records say is unusual for the property (hidden in the form, reachable through
     // "My project isn't listed"), or offered with a staff note (◐ in Table C).
-    const state = stateOf(c.existing, recordType ?? A.building_type, D.strataKind);
+    const state = propertyState(D, A.existing_building, A.building_type);
     const w = A.work;
     out.warn('work-conflicts-with-parcel', 'BP-ALL-001',
       bool(c.isBP && w !== undefined && w !== 'demolition_only' && (workConflictsWithState(w, state) || workNeedsStaff(w, state))), { severity: 'warning' }, flagged);

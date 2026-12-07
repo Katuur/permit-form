@@ -193,7 +193,13 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
     answers.site_contact,
   )}${answers.inspection_email ? `<dt>Inspection notices</dt><dd>${esc(answers.inspection_email)}</dd>` : ''}</dl>`;
 
-  const skip = new Set(['applicant', 'owners', 'tenant', 'designer', 'contractor', 'professionals', 'site_contact', 'inspection_email']);
+  const skip = new Set(['applicant', 'owners', 'tenant', 'designer', 'contractor', 'professionals', 'site_contact', 'inspection_email', 'record_sources']);
+  // Workflow audit m8: which values came from the District records and which the applicant changed.
+  const sourceText = { records: 'From District records', confirmed: 'From District records, confirmed by the applicant', changed: 'Changed by the applicant (staff to confirm)' } as const;
+  const records = table(
+    ['Answer', 'District records', 'In this application', 'Source'],
+    (answers.record_sources ?? []).map((r) => [esc(r.field), esc(r.record), esc(r.value), esc(sourceText[r.source])]),
+  );
   const project = table(
     ['Question', 'Answer'],
     Object.entries(answers)
@@ -208,6 +214,7 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
     section('Property', property),
     section('Applicant and contacts', people),
     section('Project', project),
+    section('Values from District records', records),
     section('Permits', table(['Permit', 'Role'], ev.permits.map((x) => [esc(x.name), esc(x.role)]))),
     section('Approvals needed first', table(['Approval', 'Status'], ev.prerequisites.map((x) => [esc(x.name), esc(x.status)]))),
     section(
@@ -226,7 +233,7 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
           : ''
       }`,
     ),
-    section('Warnings', table(['Warning'], ev.warnings.map((w) => [esc(w.message)]))),
+    section('Warnings', table(['Warning', 'Staff to confirm'], ev.warnings.map((w) => [esc(w.message), w.staffToConfirm ? 'Yes' : '']))),
     section('Next steps', table(['Step'], ev.nextSteps.map((n) => [esc(n.text)]))),
     section('Declaration', declarationHtml(m.declaration)),
   ].join('\n');

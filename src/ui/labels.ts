@@ -6,8 +6,10 @@ import type {
   DepartmentId,
   Discipline,
   DocumentWhen,
+  ElScope,
   EnergyPath,
   Geothermal,
+  MechScope,
   NextStepItem,
   OccupancyClass,
   PermitType,
@@ -18,6 +20,7 @@ import type {
   Variance,
   WorkType,
 } from '../rules/contract';
+import type { ExistingBuilding, TradeWhere } from '../rules/derive';
 
 export const PERMIT_LABELS: Record<PermitType, string> = {
   BP: 'Building permit',
@@ -139,7 +142,7 @@ export const DEMOLITION_STRUCTURE_LABELS: Record<DemolitionStructure, string> = 
   sfd: 'Single family house',
   duplex: 'Duplex',
   multi_family: 'Multi-family building',
-  commercial: 'Commercial building',
+  commercial: 'Commercial, institutional or industrial building',
   garage_carport: 'Garage or carport',
   accessory: 'Accessory building',
   retaining_wall: 'Retaining wall',
@@ -172,3 +175,41 @@ export function money(n: number | null): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "Where is the work?" on trade permits (workflow audit Table D). */
+export const TRADE_WHERE_LABELS: Record<TradeWhere, string> = {
+  existing_building: 'In the existing building (renovation, upgrade, repair or new equipment)',
+  new_building: 'In a new building or addition being built under a building permit',
+  service_only: 'Service or temporary power only, no building work',
+};
+
+export const EXISTING_LABELS: Record<ExistingBuilding, string> = {
+  none: 'No buildings (vacant land)',
+  principal: 'A house or other main building',
+  outbuilding_only: 'Only an outbuilding (garage, shed)',
+};
+
+/** S46 J7 service and scope. */
+export const EL_SCOPE_LABELS: Record<ElScope, string> = {
+  main_service: 'New or upgraded main service',
+  service_relocation: 'Relocated service',
+  temporary_service: 'Temporary construction service',
+  heat_pump: 'Heat pump',
+  air_conditioner: 'Air conditioner',
+  generator: 'Generator',
+  ev_charger: 'EV charger',
+  low_voltage: 'Low voltage only (alarm, data, controls)',
+  wiring: 'Wiring, lighting or outlets in the building',
+};
+
+/** S51 sections. */
+export const MECH_SCOPE_LABELS: Record<MechScope, string> = {
+  fixtures: 'Plumbing fixtures (toilets, sinks, showers, hot water tanks)',
+  repipe: 'Re-piping',
+  drainage: 'Drainage (drain tile, rainwater leaders, sewer or storm lines)',
+  water_service: 'Water service line',
+  hydronic: 'Hot water (hydronic) heating',
+  geothermal: 'Geothermal system',
+  lawn_sprinkler: 'Lawn sprinkler backflow preventer',
+  grease_interceptor: 'Grease interceptor',
+};
