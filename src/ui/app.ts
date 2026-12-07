@@ -17,11 +17,12 @@ import {
   searchAddresses,
   toRulesParcel,
 } from '../data/parcels';
-import type { DocumentId, MechanicalQuantities, QuestionField, UploadedFile } from '../rules/contract';
+import type { Answers, DocumentId, MechanicalQuantities, QuestionField, UploadedFile } from '../rules/contract';
 import { MAX_FILES_PER_REQUIREMENT, MAX_PACKAGE_BYTES, buildPackage, hasPdfSignature, validateUpload } from '../rules/contract';
 import { STEPS, specFor } from './fields';
 import { morphInto } from './morph';
-import { type Compiled, type Draft, type OwnerDraft, blankDraft, compile, loadDraft, saveDraft } from './state';
+import { suggestions } from './prefill';
+import { type Compiled, type Draft, type OwnerDraft, blankDraft, compile, loadDraft, saveDraft, setPermit } from './state';
 import { type Problem, firstInvalidStep, validateStep } from './validate';
 import { asideView, formView, railView, requirementCounts, type RequirementCounts, type ViewModel } from './views';
 
@@ -341,6 +342,10 @@ export class App {
   // ---------------------------------------------------------------- state updates
 
   private setPath(path: string, value: unknown): void {
+    if (path === 'values.permit') {
+      setPermit(this.draft, value === '' ? undefined : (value as Answers['permit']));
+      return;
+    }
     const parts = path.split('.');
     let obj = this.draft as unknown as Record<string, unknown>;
     for (const p of parts.slice(0, -1)) {
@@ -385,6 +390,12 @@ export class App {
     if (t instanceof HTMLInputElement && (t.type === 'radio' || t.type === 'checkbox' || t.type === 'file')) return;
     if (t.dataset.path) {
       this.setPath(t.dataset.path, t.value);
+      // M11: remember which generated summary the edited description was written against.
+      if (t.dataset.path === 'values.description') {
+        const basis = this.compiled?.generatedSummary;
+        if (basis) this.draft.values.description_basis = basis;
+        else delete this.draft.values.description_basis;
+      }
       this.render();
     } else if (t.dataset.field) {
       this.updateField(t);
@@ -470,15 +481,19 @@ export class App {
     }
     if (t.type !== 'radio' && t.type !== 'checkbox') return;
     if (t.dataset.path) {
-      this.setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.value);
-      this.render();
+      this.setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.dataset.bool ? t.value === 'true' : t.value);
     } else if (t.dataset.field) {
       this.updateField(t);
-      this.render();
     } else if (t.dataset.mech) {
       this.updateMech(t);
-      this.render();
+    } else return;
+    // m8: who is applying changes which contacts and checks the step has, so the error summary is
+    // refreshed then. Other answers keep the frozen summary until the next Continue (A2, N4).
+    if (this.summary?.step === this.draft.step && t.dataset.path === 'values.applicant_role') {
+      this.compiled = compile(this.draft);
+      this.freezeSummary();
     }
+    this.render();
   }
 
   // ---------------------------------------------------------------- address search
@@ -702,6 +717,40 @@ export class App {
           (target.closest('.f,.yn,.qset,.doc,.check,fieldset') ?? target).scrollIntoView({ block: 'center' });
           target.focus({ preventScroll: true });
         }
+        return;
+      }
+      case 'expand': {
+        // "Change", "No, change it", "My project isn't listed", "Something is wrong": show the full list.
+        const key = el.dataset.key ?? '';
+        if (key && !this.draft.expanded.includes(key)) this.draft.expanded.push(key);
+        this.render();
+        const box = document.getElementById(key === 'existing_building' ? 'existing-building' : `qf-${key.replace(/:all$/, '')}`);
+        box?.querySelector<HTMLElement>('input:checked, input')?.focus();
+        return;
+      }
+      case 'confirm-suggestion': {
+        // "Yes, that's right": the District-records value becomes the applicant's answer.
+        const field = el.dataset.field as QuestionField;
+        const sug = suggestions(this.draft.parcel, this.draft.values)[field];
+        if (sug) this.setField(field, sug.value);
+        this.render();
+        document.getElementById(`q-${field}-0`)?.focus();
+        return;
+      }
+      case 'switch-demo': {
+        // M4: only demolishing → a demolition permit; the other answers stay in the draft.
+        setPermit(this.draft, 'DEMO');
+        if (this.draft.values.work === 'demolition_only') delete this.draft.values.work;
+        this.render();
+        this.announce('Changed to a demolition permit.');
+        document.getElementById('permit-1')?.focus();
+        return;
+      }
+      case 'regen-summary': {
+        delete this.draft.values.description;
+        delete this.draft.values.description_basis;
+        this.render();
+        document.getElementById('description')?.focus();
         return;
       }
       case 'add-owner': {

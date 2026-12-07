@@ -68,13 +68,34 @@ export async function radio(page: Page, name: string, value: string): Promise<vo
   await page.locator(`input[name="${name}"][value="${value}"]`).check();
 }
 
+/**
+ * Answer a question on the current step. A value filled from District records
+ * shows as a card with a Change button, and filtered choices can hide an
+ * option behind "My project isn't listed": both are opened first if needed.
+ */
 export async function answer(page: Page, field: string, value: string): Promise<void> {
   const r = page.locator(`input[name="q-${field}"][value="${value}"]`);
+  for (let i = 0; i < 3 && !(await r.count()); i++) {
+    const change = page.locator(`#qf-${field}.record [data-action="expand"]`);
+    const more = page.locator(`#more-${field}`);
+    if (await change.count()) await change.first().click();
+    else if (await more.count()) await more.click();
+    else break;
+  }
   if (await r.count()) {
     await r.check();
     return;
   }
   await page.fill(`#q-${field}`, value);
+}
+
+/** Accept every District-records value that asks "Is that right?" on the step. */
+export async function confirmRecords(page: Page): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    const btn = page.locator('#form [data-action="confirm-suggestion"]').first();
+    if (!(await btn.count())) return;
+    await btn.click();
+  }
 }
 
 /**
@@ -83,6 +104,7 @@ export async function answer(page: Page, field: string, value: string): Promise<
  * answers change, so this loops.
  */
 export async function answerRest(page: Page, fallback = 'no'): Promise<void> {
+  await confirmRecords(page);
   for (let round = 0; round < 30; round++) {
     const names = await page.locator('#form fieldset.yn').evaluateAll((sets) =>
       sets
@@ -120,9 +142,16 @@ export async function declareAndDownload(page: Page, signature: string): Promise
   return { manifest, fileName: download.suggestedFilename(), entries: Object.keys(files), summary: strFromU8(files['summary.html'] as Uint8Array) };
 }
 
-/** The contacts step: the applicant (who is applying is chosen on the Project step) and the first owner. */
+const ROLE = new WeakMap<Page, string>();
+
+/** The contacts step: who is applying (remembered from choosePermit), the applicant and the first owner. */
 export async function fillApplicant(page: Page, owner?: PersonInput & { kind?: 'person' | 'company' | 'strata' }): Promise<void> {
+  const role = ROLE.get(page);
+  if (role) await radio(page, 'applicant_role', role);
   await fillPerson(page, 'applicant', { name: 'Jordan Tester', email: 'jordan@example.com', phone: '604-555-0142', address: '100 Example Street, Vancouver BC' });
+  // Applicant walkthrough M3: an owner applying is owner 1 by default ("Me"); a named owner is "Someone else".
+  if (role === 'owner' && !owner) return;
+  if (role === 'owner') await radio(page, 'owner_is_applicant', 'false');
   if (owner) {
     if (owner.kind && owner.kind !== 'person') await radio(page, 'owner-0-kind', owner.kind);
     await fillPerson(page, 'owner-0', owner);
@@ -131,8 +160,11 @@ export async function fillApplicant(page: Page, owner?: PersonInput & { kind?: '
   }
 }
 
-/** Project step: the permit and who is applying. */
+/**
+ * Permit step: the permit. Who is applying is asked on the contacts step
+ * (workflow audit M16), so the role is remembered and chosen by fillApplicant.
+ */
 export async function choosePermit(page: Page, permit: string, role: string): Promise<void> {
   await radio(page, 'permit', permit);
-  await radio(page, 'applicant_role', role);
+  ROLE.set(page, role);
 }

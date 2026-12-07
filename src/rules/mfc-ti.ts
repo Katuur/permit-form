@@ -33,7 +33,11 @@ export const mfcTi: RuleModule = {
       if (sizeFails) sizeHit = [];
       else if (storeys !== null && area !== null) sizeHit = null; // both present and within limits: exempt
       else sizeHit = [...(storeys === null ? (['storeys'] as const) : []), ...(area === null ? (['building_floor_area_m2'] as const) : [])];
-      out.doc('radio-amplification-loi', 'BP-MFC-009', and(sizeHit, c.notExempt('radio_exempt_wood_frame')), c.S01TYPE ? { q: ['Q-FIRE-3'] } : {});
+      // Walkthrough 2, P3-1: the logic follows the bylaw (s.4.3: exempt when ≤ 3 storeys and ≤ 400 m², or when
+      // every wood-frame condition holds). For a house it stays flagged Q-FIRE-3 with the reason, so it never blocks.
+      out.doc('radio-amplification-loi', 'BP-MFC-009', and(sizeHit, c.notExempt('radio_exempt_wood_frame')), c.S01TYPE
+        ? { q: ['Q-FIRE-3'], note: 'Most houses are exempt from the Radio Amplification Bylaw because they are 3 storeys or less and 400 m² or less. This one is larger and does not meet every wood-frame condition, so Fire & Rescue will confirm whether they need a Letter of Intent.' }
+        : {});
     }
 
     // BP-MFC-010 fire department site plan (Part 9: Q-FIRE-2).
@@ -84,7 +88,8 @@ export const mfcTi: RuleModule = {
 
   guidance(c: Ctx, out: Out) {
     const NA = c.MFC_NEW_ADD;
-    out.warn('site-disclosure-may-apply', 'BP-MFC-004', and(c.isBP, c.MFC, c.cp3), { severity: 'info' });
+    // m4: only where the site or its soil is worked (new buildings and additions).
+    out.warn('site-disclosure-may-apply', 'BP-MFC-004', and(c.MFC_NEW_ADD, c.cp3), { severity: 'info' });
     out.warn('cp-dp-first', 'BP-MFC-008', bool(out.hasDoc('cp-application')), { severity: 'warning' });
     const count = c.num('building_count');
     const units = c.num('new_dwelling_units');
@@ -97,7 +102,10 @@ export const mfcTi: RuleModule = {
     out.warn('change-of-use', 'BP-TI-006', and(c.isBP, c.yes('change_of_use')), { severity: 'warning' });
 
     out.next('fire-lock-box', 'BP-MFC-011', bool(c.isBP && c.MFC && c.work('new')));
-    out.next('final-package-part3', 'BP-MFC-014', and(c.isBP, c.MFC, c.cp3));
+    // Applicant review M1: the row is for complex (Part 3) buildings; for interior work it is flagged.
+    out.next('final-package-part3', 'BP-MFC-014', and(c.isBP, c.MFC, c.cp3), c.MFC_TI || c.MFC_OTHER
+      ? { flag: true, note: 'The final package is for whole Part 3 buildings. Staff will confirm what they need for work inside part of the building.' }
+      : {});
     const assembly = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3'];
     out.next('fire-safety-plan', 'BP-MFC-015', bool(c.isBP && c.MFC && (c.A.occupancy_classes ?? []).some((o) => assembly.includes(o))));
     const dps = ['PRE-WF', 'PRE-FS', 'PRE-ENV', 'PRE-DUP', 'PRE-FC', 'PRE-HER-REG', 'PRE-HER-LC', 'PRE-UL'] as const;

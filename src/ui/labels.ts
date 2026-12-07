@@ -6,18 +6,24 @@ import type {
   DepartmentId,
   Discipline,
   DocumentWhen,
+  ElScope,
   EnergyPath,
   Geothermal,
+  HomeWarrantyRoute,
+  MechScope,
   NextStepItem,
   OccupancyClass,
   PermitType,
+  PoolType,
   PrerequisiteItem,
   RockRemoval,
   SolarType,
   StormOutlet,
+  TradeWork,
   Variance,
   WorkType,
 } from '../rules/contract';
+import type { ExistingBuilding, TradeWhere } from '../rules/derive';
 
 export const PERMIT_LABELS: Record<PermitType, string> = {
   BP: 'Building permit',
@@ -103,6 +109,7 @@ export const WHEN_LABELS: Record<DocumentWhen, string> = {
   application: 'Upload with this application',
   beforeIssuance: 'Needed before the permit is issued',
   beforeInspection: 'Needed before an inspection',
+  generated: 'Written from your answers',
 };
 
 export const GATE_LABELS: Record<PrerequisiteItem['gate'], string> = {
@@ -139,7 +146,7 @@ export const DEMOLITION_STRUCTURE_LABELS: Record<DemolitionStructure, string> = 
   sfd: 'Single family house',
   duplex: 'Duplex',
   multi_family: 'Multi-family building',
-  commercial: 'Commercial building',
+  commercial: 'Commercial, institutional or industrial building',
   garage_carport: 'Garage or carport',
   accessory: 'Accessory building',
   retaining_wall: 'Retaining wall',
@@ -148,20 +155,42 @@ export const DEMOLITION_STRUCTURE_LABELS: Record<DemolitionStructure, string> = 
 export const ENERGY_PATH_LABELS: Record<EnergyPath, string> = { step_code: 'BC Energy Step Code', passive_house: 'Passive House' };
 export const SOLAR_LABELS: Record<SolarType, string> = { pv: 'Solar electric (PV)', hot_water: 'Solar hot water', both: 'Both' };
 
+/** Applicant review M12: everyday examples first, the Building Code group in brackets. */
 export const OCCUPANCY_LABELS: Record<OccupancyClass, string> = {
-  A1: 'A1 Assembly: performing arts',
-  A2: 'A2 Assembly: other',
-  A3: 'A3 Assembly: arenas',
-  A4: 'A4 Assembly: open air',
-  B1: 'B1 Detention',
-  B2: 'B2 Treatment',
-  B3: 'B3 Care',
-  C: 'C Residential',
-  D: 'D Business and personal services',
-  E: 'E Mercantile',
-  F1: 'F1 High-hazard industrial',
-  F2: 'F2 Medium-hazard industrial',
-  F3: 'F3 Low-hazard industrial',
+  A1: 'Theatre or concert hall (A1)',
+  A2: 'Restaurant, café, bar, gym, church, school or community hall (A2)',
+  A3: 'Arena or rink (A3)',
+  A4: 'Outdoor stadium or grandstand (A4)',
+  B1: 'Jail or lock-up (B1)',
+  B2: 'Hospital (B2)',
+  B3: 'Care home or assisted living (B3)',
+  C: 'Homes and apartments (C)',
+  D: 'Office, bank, clinic, hair or nail salon (D)',
+  E: 'Shop or store (E)',
+  F1: 'High-hazard industry, such as fuel storage (F1)',
+  F2: 'Workshop, repair garage or warehouse (F2)',
+  F3: 'Low-hazard storage or light industry (F3)',
+};
+
+/** Applicant review M8: who builds the new home (BP-ALL-016). */
+export const HOME_WARRANTY_LABELS: Record<HomeWarrantyRoute, string> = {
+  licensed_builder: 'A licensed residential builder (with home-warranty insurance)',
+  owner_builder: 'The owner, as an owner-builder',
+  exempt: 'Neither: the home is exempt from home-warranty insurance',
+  unknown: 'Not sure yet',
+};
+
+/** Applicant review M7: trade work in a building-permit project. */
+export const TRADE_WORK_LABELS: Record<TradeWork, string> = {
+  electrical: 'Electrical: new or moved wiring, lights, outlets or panels',
+  plumbing: 'Plumbing: fixtures added or moved (sinks, toilets, showers), or new piping',
+  sprinklers: 'Fire sprinklers: heads added or moved',
+};
+
+export const POOL_TYPE_LABELS: Record<PoolType, string> = {
+  in_ground: 'In-ground pool',
+  above_ground: 'Above-ground pool',
+  hot_tub: 'Hot tub or spa',
 };
 
 export function money(n: number | null): string {
@@ -172,3 +201,42 @@ export function money(n: number | null): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "Where is the work?" on trade permits (workflow audit Table D). */
+export const TRADE_WHERE_LABELS: Record<TradeWhere, string> = {
+  existing_building: 'In the existing building (renovation, upgrade, repair or new equipment)',
+  new_building: 'In a new building or addition being built under a building permit',
+  service_only: 'Service or temporary power only, no building work',
+};
+
+export const EXISTING_LABELS: Record<ExistingBuilding, string> = {
+  none: 'No buildings (vacant land)',
+  principal: 'A house or other main building',
+  outbuilding_only: 'Only an outbuilding (garage, shed)',
+};
+
+/** S46 J7 service and scope. */
+export const EL_SCOPE_LABELS: Record<ElScope, string> = {
+  main_service: 'New or upgraded main service',
+  service_relocation: 'Relocated service',
+  temporary_service: 'Temporary construction service',
+  heat_pump: 'Heat pump',
+  air_conditioner: 'Air conditioner',
+  generator: 'Generator',
+  ev_charger: 'EV charger',
+  low_voltage: 'Low voltage only (alarm, data, controls)',
+  wiring: 'Wiring, lighting or outlets in the building',
+};
+
+/** S51 sections. */
+export const MECH_SCOPE_LABELS: Record<MechScope, string> = {
+  fixtures: 'Plumbing fixtures (toilets, sinks, showers, hot water tanks)',
+  repipe: 'Re-piping',
+  drainage: 'Drainage (drain tile, rainwater leaders, sewer or storm lines)',
+  water_service: 'Water service line',
+  hydronic: 'Hot water (hydronic) heating',
+  geothermal: 'Geothermal system',
+  lawn_sprinkler: 'Lawn sprinkler backflow preventer',
+  grease_interceptor: 'Grease interceptor',
+  pool_hot_tub: 'Pool, spa or hot tub supply and drainage',
+};

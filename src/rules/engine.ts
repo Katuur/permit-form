@@ -14,6 +14,7 @@ import type {
   Answers,
   DepartmentId,
   DocumentId,
+  HomeWarrantyRoute,
   NextStepId,
   Parcel,
   PermitId,
@@ -28,6 +29,7 @@ import type {
   YesNoUnknown,
 } from './contract';
 import { ROW_SOURCES } from './row-sources';
+import { deriveFromParcel, homeownerAllowed, type Derived, type ExistingBuilding } from './derive';
 
 export type Field = QuestionField;
 export type Q = StaffQuestionId;
@@ -41,6 +43,8 @@ export interface Branch {
   /** Flag with no Q id (medium/low confidence, stricter reading, NEEDS-STAFF). */
   flag?: boolean;
   unsure?: Field[];
+  /** Plain-language reason staff must confirm this branch (shown to the applicant with the "Staff to confirm" badge). */
+  note?: string;
 }
 
 export interface Contribution {
@@ -48,6 +52,7 @@ export interface Contribution {
   flag: boolean;
   q: Q[];
   unsure: Field[];
+  notes: string[];
 }
 
 const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
@@ -55,7 +60,7 @@ const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
 export function contribution(row: RowId, hit: Field[] = [], b: Branch = {}): Contribution {
   const q = uniq(b.q ?? []);
   const unsure = uniq([...hit, ...(b.unsure ?? [])]);
-  return { row, q, unsure, flag: Boolean(b.flag) || q.length > 0 || unsure.length > 0 };
+  return { row, q, unsure, notes: b.note ? [b.note] : [], flag: Boolean(b.flag) || q.length > 0 || unsure.length > 0 };
 }
 
 // ---------------------------------------------------------------- Hit algebra
@@ -88,6 +93,61 @@ export function or(...hits: (Hit | boolean)[]): Hit {
   return any ? uniq(out) : null;
 }
 
+// ---------------------------------------------------------------- scope multi-selects (§2.2)
+
+/**
+ * The electrical and plumbing scope multi-selects (`el_scope`, `mech_scope`)
+ * replace several yes/no questions. When a scope list is present, the yes/no
+ * answers the rules read are derived from it (and override any stale value);
+ * when it is absent, the yes/no answers are read as given. Pure: returns a copy.
+ */
+export function expandScopes(A: Answers): Answers {
+  const out: Answers = { ...A };
+  const yn = (b: boolean) => (b ? 'yes' : 'no') as YesNoUnknown;
+  if (A.permit === 'EL' && Array.isArray(A.el_scope)) {
+    const s = new Set(A.el_scope);
+    out.heat_pump_generator_ac_ev = yn(s.has('heat_pump') || s.has('air_conditioner') || s.has('generator') || s.has('ev_charger'));
+    out.ev_charger = yn(s.has('ev_charger'));
+    out.el_new_or_relocated_service = yn(s.has('main_service') || s.has('service_relocation'));
+    out.el_temporary_service = yn(s.has('temporary_service'));
+    out.is_heat_pump_only = yn(s.size === 1 && s.has('heat_pump'));
+  }
+  // m10: a sprinkler permit in a new building is a new sprinkler system.
+  if (A.permit === 'SPR' && A.work === 'new' && A.new_sprinkler_system === undefined) out.new_sprinkler_system = 'yes';
+  if (A.permit === 'MECH' && Array.isArray(A.mech_scope)) {
+    const s = new Set(A.mech_scope);
+    out.drainage_work = yn(s.has('drainage'));
+    out.hydronic_heating = yn(s.has('hydronic'));
+    out.lawn_sprinkler_backflow = yn(s.has('lawn_sprinkler'));
+    out.grease_interceptor = yn(s.has('grease_interceptor'));
+    // Walkthrough 2, n14: the pool, spa or hot tub is a scope tick, not a box under the fixture count.
+    const { pool_hot_tub: _pool, ...mech } = A.mech ?? {};
+    void _pool;
+    out.mech = s.has('pool_hot_tub') ? { ...mech, pool_hot_tub: true } : mech;
+    if (!Object.keys(out.mech).length) delete out.mech;
+    if (!s.has('geothermal')) out.geothermal = 'none';
+    else if (out.geothermal === 'none') delete out.geothermal;
+    if (!s.has('drainage')) {
+      delete out.storm_outlet;
+      delete out.infiltration_system;
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- home warranty (BP-ALL-016)
+
+/**
+ * Who builds the new home (applicant review M8): the `home_warranty_route` answer, else the older yes/no
+ * `residential_hpa_applies` ('yes' = covered, route not given; 'unknown' = not sure). null = no document.
+ */
+export function homeWarrantyRoute(A: Answers): HomeWarrantyRoute | 'covered' | null {
+  if (A.home_warranty_route !== undefined) return A.home_warranty_route;
+  if (A.residential_hpa_applies === 'yes') return 'covered';
+  if (A.residential_hpa_applies === 'unknown') return 'unknown';
+  return null;
+}
+
 // ---------------------------------------------------------------- context
 
 export const RENO_WORK = [
@@ -97,6 +157,10 @@ export const RENO_WORK = [
 export interface Ctx {
   A: Answers;
   P: Parcel | null;
+  /** What the parcel record says (src/rules/derive.ts). */
+  D: Derived;
+  /** What stands on the lot: the answer, else the parcel record; null = unknown. */
+  existing: ExistingBuilding | null;
   permit: PermitType | undefined;
   isBP: boolean;
   isDEMO: boolean;
@@ -136,6 +200,17 @@ export interface Ctx {
   MFC_FORM: boolean;
   demolition: Hit;
   separateDemo: boolean;
+  /**
+   * m15: a separate demolition of a garage, outbuilding, retaining wall or other structure on a lot whose
+   * record year is the main building's: the year is asked (`built_pre_1990`) instead of read from the record.
+   */
+  minorDemolition: boolean;
+  /** M10: the work is all inside: the answer, or implied by "Alteration: interior only". */
+  interiorOnly: YesNoUnknown | undefined;
+  /** Interior-type building-permit work (`INTERIOR` in §2.4). */
+  INTERIOR: boolean;
+  /** The site, tree, creek and variance questions apply (`SITE` in §2.4). */
+  SITE: boolean;
   pre1990: Hit;
   /** 3 or 9 per §2.4. */
   codePart: 3 | 9;
@@ -203,15 +278,24 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
   }
 
   const demolition = isDEMO ? T : isBP ? or(yes('demolish_existing'), work('demolition_only')) : F;
-  const pre1990: Hit = P !== null && P.year_built !== null ? bool(P.year_built < 1990) : yes('built_pre_1990');
+  const D0 = deriveFromParcel(P);
+  const minorStructure = ['garage_carport', 'accessory', 'retaining_wall', 'other'].includes(A.demolition_structure ?? '');
+  const minorDemolition = isDEMO && minorStructure && P !== null && P.year_built !== null && D0.existing !== 'outbuilding_only';
+  const pre1990: Hit = P !== null && P.year_built !== null && !minorDemolition ? bool(P.year_built < 1990) : yes('built_pre_1990');
+  const INTERIOR = isBP && work('alteration_interior', 'tenant_improvement', 'repair', 'secondary_suite');
+  const interiorOnly: YesNoUnknown | undefined = A.interior_only ?? (isBP && work('alteration_interior') ? 'yes' : undefined);
+  const SITE = !INTERIOR || interiorOnly === 'no' || interiorOnly === 'unknown';
   const dpa = (code: string): boolean | 'unknown' => (P === null || P.dpa_codes === null ? 'unknown' : P.dpa_codes.includes(code));
   const newUnits = num('new_dwelling_units');
   const solarHotWater: YesNoUnknown | undefined =
     A.solar_hot_water ?? (A.solar_type === 'hot_water' || A.solar_type === 'both' ? 'yes' : A.solar_type === 'pv' ? 'no' : undefined);
 
+  const D = D0;
   const ctx: Ctx = {
     A,
     P,
+    D,
+    existing: A.existing_building ?? D.existing,
     permit,
     isBP,
     isDEMO,
@@ -247,6 +331,10 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
     MFC_FORM: isBP && (MFC || work('tenant_improvement')),
     demolition,
     separateDemo: isDEMO,
+    minorDemolition,
+    interiorOnly,
+    INTERIOR,
+    SITE,
     pre1990,
     codePart,
     cpUnsure,
@@ -260,7 +348,8 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
     dwellingType: type('sfd', 'duplex', 'coach_house', 'multi_family') || (type('commercial') && newUnits !== null && newUnits > 0),
     majorProject: (V !== null && V > 500_000) || (newUnits !== null && newUnits >= 20),
     contractorNamed: typeof A.contractor?.name === 'string' && A.contractor.name.trim().length > 0,
-    homeowner: yes('homeowner_doing_own_work'),
+    // C5: a homeowner permit only where one is possible (own house, duplex or coach house); elsewhere a stale 'yes' does not remove the contractor.
+    homeowner: homeownerAllowed(permit, A.applicant_role, A.building_type, D.strataKind) ? yes('homeowner_doing_own_work') : null,
     variance: A.variance ?? 'none',
     solarHotWater,
     contractorBusinessLicence: A.contractor_business_licence ?? A.contractor?.business_licence,
@@ -315,6 +404,14 @@ class Store<K, M> {
   }
 }
 
+/**
+ * The District application forms the online form replaces (applicant review C1): written from the
+ * answers into the package (`when: 'generated'`), never a required upload. Every contribution is flagged,
+ * because the District may still ask for its own signed paper form.
+ */
+export const GENERATED_FORMS: readonly DocumentId[] = ['application-form', 'demolition-application-form', 'electrical-application-form', 'mechanical-application-form'];
+export const GENERATED_FORM_NOTE = 'This online application takes the place of the paper form. The District may still ask you to sign its paper form; staff will confirm.';
+
 /** Output collector. Each emit names the matrix row (and branch flags) that fired. */
 export class Out {
   readonly permits = new Store<PermitId, PermitMeta>();
@@ -327,7 +424,8 @@ export class Out {
     if (hit) this.permits.add(id, contribution(row, hit, b), meta, (old) => old);
   }
   doc(id: DocumentId, row: RowId, hit: Hit, b: Branch = {}): void {
-    if (hit) this.docs.add(id, contribution(row, hit, b), {});
+    const branch = GENERATED_FORMS.includes(id) ? { ...b, flag: true, note: b.note ?? GENERATED_FORM_NOTE } : b;
+    if (hit) this.docs.add(id, contribution(row, hit, branch), {});
   }
   pre(id: PrerequisiteId, row: RowId, hit: Hit, meta: PreMeta, b: Branch = {}): void {
     if (hit)
@@ -362,6 +460,7 @@ export interface TraceFields {
   questionIds: Q[];
   unsureAnswers: Field[];
   sourceRefs: string[];
+  staffNotes?: string[];
 }
 
 export function sourcesOf(rows: readonly RowId[]): string[] {
@@ -372,12 +471,14 @@ export function sourcesOf(rows: readonly RowId[]): string[] {
 export function trace(contribs: readonly Contribution[], context: readonly RowId[] = []): TraceFields {
   const rowIds = uniq([...contribs.map((c) => c.row), ...context]);
   const staffToConfirm = contribs.length > 0 && contribs.every((c) => c.flag);
+  const notes = staffToConfirm ? uniq(contribs.flatMap((c) => c.notes)) : [];
   return {
     rowIds,
     staffToConfirm,
     questionIds: staffToConfirm ? uniq(contribs.flatMap((c) => c.q)) : [],
     unsureAnswers: staffToConfirm ? uniq(contribs.flatMap((c) => c.unsure)) : [],
     sourceRefs: sourcesOf(rowIds),
+    ...(notes.length ? { staffNotes: notes } : {}),
   };
 }
 

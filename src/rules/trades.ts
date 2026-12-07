@@ -17,6 +17,22 @@ export const trades: RuleModule = {
     out.permit('SPR', 'SPR-001',
       bool(c.isBP && c.work('new') && c.type('sfd', 'duplex', 'coach_house', 'multi_family', 'commercial', 'institutional', 'industrial')),
       { role: 'related', department: 'fire' }, c.type('coach_house') ? { q: ['Q-FIRE-1'] } : {});
+    // Applicant review M7: the trade permits a building-permit project needs (each a separate District permit).
+    // S05 s.15.1 (matrix §14): no electrical work without an electrical permit, so every new building
+    // (not an accessory building) needs one; work on an existing building needs one when the applicant says
+    // it includes electrical work; a pool's pump and lighting are inferred (flagged).
+    const tw = c.A.trade_work;
+    const tradeHit = (t: 'electrical' | 'plumbing' | 'sprinklers') => bool(c.isBP && c.RENO && Array.isArray(tw) && tw.includes(t));
+    out.permit('EL', 'EL-001', bool(c.isBP && c.work('new') && !c.type('accessory')), related);
+    out.permit('EL', 'EL-001', tradeHit('electrical'), related);
+    out.permit('EL', 'EL-001', bool(c.POOL && c.work('pool_new')), related, { flag: true, note: 'A pool usually has a pump, heater or lights that need electrical work. Staff will confirm.' });
+    out.permit('EL', 'BP-TI-004', and(c.TI, tradeHit('electrical')), related, { flag: true });
+    out.permit('MECH', 'MECH-001', tradeHit('plumbing'), related);
+    out.permit('MECH', 'BP-TI-004', and(c.TI, tradeHit('plumbing')), related, { flag: true });
+    // A grease interceptor is plumbing (S51 grease interceptor line).
+    out.permit('MECH', 'MECH-001', and(c.isBP, c.MFC_FORM, c.yes('grease_interceptor')), related);
+    out.permit('SPR', 'SPR-001', tradeHit('sprinklers'), { role: 'related', department: 'fire' });
+    out.permit('SPR', 'BP-TI-004', and(c.TI, tradeHit('sprinklers')), { role: 'related', department: 'fire' }, { flag: true });
     // GAS-001: Technical Safety BC pointer.
     out.permit('TSBC_GAS', 'GAS-001', c.yes('gas_work'), { role: 'external', department: null });
   },
@@ -25,10 +41,22 @@ export const trades: RuleModule = {
     // Electrical.
     out.doc('electrical-application-form', 'EL-001', bool(c.isEL));
     out.doc('electrical-declaration', 'EL-003', bool(c.isEL), { q: ['Q-EL-1'] });
-    out.doc('electrical-site-plan', 'EL-004', and(c.isEL, c.yes('heat_pump_generator_ac_ev')));
+    // EL-004 (applicant walkthrough 2, P1-1, §16 item 38): the site plan shows where the equipment goes on the
+    // lot. The row has no indoor exception, so equipment all indoors (an EV charger on a garage wall) keeps it,
+    // flagged with the reason: staff confirm whether they need it. Outdoors or unanswered: firm.
+    const outdoors = c.A.equipment_outdoors;
+    out.doc('electrical-site-plan', 'EL-004', and(c.isEL, c.yes('heat_pump_generator_ac_ev'), outdoors === 'unknown' ? ['equipment_outdoors'] : []),
+      outdoors === 'no'
+        ? { flag: true, note: 'You said all the equipment is indoors. The site plan shows where outdoor equipment goes on the lot, so staff will tell you if they need one.' }
+        : {});
     out.doc('load-calculation', 'EL-005', and(c.isEL, c.yes('ev_charger')), c.type('sfd', 'duplex', 'coach_house') ? {} : { q: ['Q-EL-3'] });
-    // EL-011: hazmat survey on a trade permit only for renovation work in a pre-1990 building (matrix trigger; Q-HAZ-2).
-    out.doc('hazmat-survey', 'EL-011', and(c.isTrade, c.RENO, c.pre1990), { q: ['Q-HAZ-2'] });
+    // EL-011: hazmat survey on a trade permit only for renovation work in a pre-1990 building (matrix trigger;
+    // Q-HAZ-2). Applicant review M6: trade work is renovation work when it opens walls, ceilings or floors or
+    // removes building materials (`trade_opens_building`); 'no' = no survey, 'unknown' or unanswered = survey.
+    out.doc('hazmat-survey', 'EL-011', and(c.isTrade, c.RENO, c.pre1990, c.no('trade_opens_building') ? null : c.A.trade_opens_building === 'unknown' ? ['trade_opens_building'] : []), {
+      q: ['Q-HAZ-2'],
+      note: 'The survey is needed for renovation work in a building built before 1990. Staff will confirm whether this trade work counts as renovation.',
+    });
 
     // Mechanical and sprinkler.
     const ms = c.isMECH || c.isSPR;

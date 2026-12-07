@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  COM_NEW3, P, P1989, P1990, PFORESHORE, PWILDFIRE, SFD_ADD, SFD_NEW, parcel,
+  COM_NEW3, P, P1989, P1990, PFORESHORE, PWILDFIRE, SFD_ADD, SFD_INT, SFD_NEW, parcel,
   asks, docIds, expectEv, hasDoc, hasFee, hasNext, hasPermit, hasWarn, noDoc, noFee, noNext, noPermit, noWarn, notAsks, rowOutputs, silent,
 } from './helpers';
 import type { Answers } from '../../src/rules/contract';
@@ -17,11 +17,15 @@ describe('Electrical permit (EL)', () => {
   it('[+EL-001] [+EL-003] EL: primary EL permit, S46 form, declaration (Q-EL-1)', () =>
     expectEv(P, el(),
       hasPermit('EL', { role: 'primary', issuer: 'district', rows: ['EL-001'] }),
-      hasDoc('electrical-application-form', { when: 'application', permit: 'EL', department: 'permits_inspections', flag: false, rows: ['EL-001'] }),
+      hasDoc('electrical-application-form', { when: 'generated', permit: 'EL', department: 'permits_inspections', flag: true, rows: ['EL-001'] }), // C1
       hasDoc('electrical-declaration', { when: 'application', permit: 'EL', flag: { q: ['Q-EL-1'], unsure: [] }, rows: ['EL-003'] }),
       noDoc('application-form')));
+  // Applicant review M7: a new house now lists the related electrical permit (EL-001, S05 s.15.1), so the
+  // "EL-001 silent on a BP" check uses an interior alteration with no electrical work.
   it('[-EL-001] [-EL-003] BP: no S46 form or declaration', () =>
-    expectEv(P, SFD_NEW, noDoc('electrical-application-form'), noDoc('electrical-declaration'), silent('EL-001'), silent('EL-003')));
+    expectEv(P, { ...SFD_INT, trade_work: [] }, noDoc('electrical-application-form'), noDoc('electrical-declaration'), silent('EL-001'), silent('EL-003')));
+  it('[+EL-001] [-EL-003] BP for a new house: related electrical permit, no S46 form', () =>
+    expectEv(P, SFD_NEW, hasPermit('EL', { role: 'related', rows: ['EL-001'] }), noDoc('electrical-application-form'), noDoc('electrical-declaration'), silent('EL-003')));
 
   it('[+EL-002] contractor doing the work: business licence asked', () =>
     expectEv(P, el(), asks('contractor_business_licence', { rows: ['EL-002'] }), asks('contractor', { rows: ['EL-001'] })));
@@ -53,7 +57,7 @@ describe('Electrical permit (EL)', () => {
   it('[-EL-007] contractor doing the work', () => expectEv(P, el({ homeowner_doing_own_work: 'no' }), noWarn('homeowner-electrical')));
 
   it('[+EL-008] new or relocated service: BC Hydro', () =>
-    expectEv(P, el({ el_new_or_relocated_service: 'yes' }), hasNext('bc-hydro-service', { when: 'afterIssuance', rows: ['EL-008'] })));
+    expectEv(P, el({ el_new_or_relocated_service: 'yes' }), hasNext('bc-hydro-service', { when: 'beforeIssuance', rows: ['EL-008'] }) /* m13: EL-008 timing is 'before work' */));
   it('[-EL-008] no service change', () => expectEv(P, el({ el_new_or_relocated_service: 'no' }), noNext('bc-hydro-service')));
 
   it('[+EL-010] EL for a new commercial building: annual permit', () =>
@@ -102,7 +106,7 @@ describe('Mechanical permit (MECH) and sprinkler permit (SPR)', () => {
   it('[+MECH-001] MECH: primary MECH, S51 form', () =>
     expectEv(P, mech(),
       hasPermit('MECH', { role: 'primary', issuer: 'district', rows: ['MECH-001'] }),
-      hasDoc('mechanical-application-form', { when: 'application', permit: 'MECH', flag: false, rows: ['MECH-001'] })));
+      hasDoc('mechanical-application-form', { when: 'generated', permit: 'MECH', flag: true, rows: ['MECH-001'] }) /* C1 */));
   it('[+MECH-001] [+SPR-001] [+SPR-003] SPR: primary SPR cites MECH-001, SPR-001, SPR-003; S51 belongs to SPR; sprinkler drawings', () =>
     expectEv(P, spr(),
       hasPermit('SPR', { role: 'primary', rows: ['MECH-001', 'SPR-001', 'SPR-003'] }),

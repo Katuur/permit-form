@@ -36,6 +36,11 @@ export interface ContactNeed {
   /** Shown on the contacts step. Hidden contacts are left out of the application. */
   shown: boolean;
   required: boolean;
+  /**
+   * The contact is needed only if staff confirm the requirement behind it (applicant review M1): shown
+   * with "Staff to confirm" instead of "Required", and optional, so step 4 and step 5 agree.
+   */
+  staffToConfirm?: boolean;
   /** Section heading. */
   title: string;
   /** One plain sentence: why it is asked (and whether it is required). */
@@ -58,6 +63,8 @@ export interface ProfessionalNeed {
   title: string;
   why: string;
   source: RowId[];
+  /** The Registered Professional document is "staff to confirm" on the Documents step. */
+  staffToConfirm: boolean;
 }
 
 export interface ContactNeeds {
@@ -71,6 +78,8 @@ export interface ContactNeeds {
   coordinatingProfessional: boolean;
   /** A strata approval letter is needed (shown as a note with the owners). */
   strataApproval: boolean;
+  /** The owners' authorization letter is listed (M2: the notice is shown only then); 'staff' when it is "staff to confirm". */
+  ownerAuthorization: false | 'required' | 'staff';
 }
 
 const TRADE_NAME = { EL: 'electrical', MECH: 'plumbing, drainage and hot water heating', SPR: 'fire sprinkler' } as const;
@@ -125,19 +134,30 @@ export function contactNeeds(a: Answers, ev: Evaluation): ContactNeeds {
   }
 
   const architect = docs.get('rp:architectural');
+  const mfc = ['multi_family', 'commercial', 'institutional', 'industrial'].includes(a.building_type ?? '') || a.work === 'tenant_improvement';
   const designer: ContactNeed = architect
-    ? {
-        shown: isBP,
-        required: isBP,
-        title: 'Architect',
-        why: 'Required for this project: a registered architect must seal the drawings and give a letter of assurance.',
-        source: architect.rowIds,
-      }
+    ? architect.staffToConfirm
+      ? {
+          shown: isBP,
+          required: false,
+          staffToConfirm: true,
+          title: 'Architect',
+          why: `${architect.staffNotes?.join(' ') ?? 'Staff will confirm whether a registered architect is needed.'} Add the architect if you have one.`,
+          source: architect.rowIds,
+        }
+      : {
+          shown: isBP,
+          required: isBP,
+          title: 'Architect',
+          why: 'Required for this project: a registered architect must seal the drawings and give a letter of assurance.',
+          source: architect.rowIds,
+        }
     : {
         shown: isBP,
         required: false,
         title: 'Architect or designer',
-        why: 'If one is engaged. Practically always for multi-family and commercial projects.',
+        // m6: the multi-family and commercial remark only where it applies.
+        why: mfc ? 'If one is engaged. Practically always for multi-family and commercial projects.' : 'If you have one: the person who drew the plans.',
         source: ['A15'],
       };
 
@@ -173,8 +193,11 @@ export function contactNeeds(a: Answers, ev: Evaluation): ContactNeeds {
         return {
           discipline: d,
           title: `${DISCIPLINE_LABELS[d]} Registered Professional`,
-          why: `${doc.why} Their ${sched} is required; their contact details here are optional.`,
+          why: doc.staffToConfirm
+            ? `${doc.staffNotes?.join(' ') ?? 'Staff will confirm whether this professional is needed.'} Their contact details here are optional.`
+            : `${doc.why} Their ${sched} is required; their contact details here are optional.`,
           source: doc.rowIds,
+          staffToConfirm: doc.staffToConfirm,
         };
       })
     : [];
@@ -188,5 +211,6 @@ export function contactNeeds(a: Answers, ev: Evaluation): ContactNeeds {
     professionals,
     coordinatingProfessional: docs.has('schedule-a'),
     strataApproval: docs.has('strata-approval-letter'),
+    ownerAuthorization: docs.has('owner-authorization') ? (docs.get('owner-authorization')!.staffToConfirm ? 'staff' : 'required') : false,
   };
 }

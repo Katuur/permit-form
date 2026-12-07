@@ -189,3 +189,153 @@ and the code were changed.
     none was changed. *Tests added* (`bp-sfd.test.ts`): deck and solar on an
     SFD lot → no `site-survey`, BP-SFD-002/003 silent; new coach house →
     survey and site plan still fire.
+
+## Workflow audit (2026-12-07)
+
+`docs/reviews/workflow-audit.md` asked the form to use what the parcel record
+says. The contract changes are in RULES-CONTRACT.md §2.1 (what the record
+says), §2.2 (scope multi-selects), §2.4 (new predicates), §4.2 (architect for
+a strata unit), §8 (7 new warnings), §10 (question conditions) and §16 items
+16–20 (staff-policy decisions).
+
+**Acceptance tests changed**: **0**. Every existing acceptance test passes
+unchanged. The new inputs are optional: with no `el_scope`, `mech_scope`,
+`interior_only` or `existing_building` the engine asks the same questions and
+applies the same rows as before.
+
+**Acceptance tests added**: `tests/acceptance/workflow-audit.test.ts` (40
+tests) on real parcels (2586 Nelson Ave, 7255 Arbutus Pl, 201-475 13th St,
+1460 Esquimalt Ave, 1403 Marine Dr and others). One warning was first written
+to cite MECH-002; the existing `[-MECH-002]` test caught it, and the warning
+now cites MECH-001 (the row that applies). The test was not changed.
+
+**Unit tests changed** (each because the UI moved, not to relax a check):
+
+- `tests/unit/review-fixes.test.ts`: the "unknown version" fixture used
+  version 3, which is now the current draft version; it uses 4.
+- `tests/unit/step-order.test.ts`: the saved version is `DRAFT_VERSION`
+  instead of the literal 2; the EL contractor case adds the FSR name and number
+  (now required on electrical permits, M15/S46); the "who is applying" check
+  moved from the Project step to the contacts step (M16).
+
+**Unit tests added**: `tests/unit/derive.test.ts` (43, including "every current
+use in public/data is mapped") and `tests/unit/workflow-ui.test.ts` (20:
+pre-fill, trade mapping, generated summary, contractor as applicant, roles,
+version-2 draft migration).
+
+**End-to-end tests changed** (the flow changed; every check kept where the
+behaviour still exists):
+
+- Who is applying is chosen on the contacts step (M16): `choosePermit` keeps
+  the role and `fillApplicant` chooses it. The role-hint, tenant-rule,
+  mailing-address and old-draft tests check the role on the contacts step.
+  The keyboard test no longer arrows through the role radios on Project (they
+  are not there); it still arrows through the permit radios.
+- The description is no longer typed on Project (C4). Journeys rely on the
+  generated summary; the draft-reload test edits `#description` on Project
+  details and checks it survives the reload there.
+- The error-summary test (A2, N4) uses the permit radio instead of the
+  description to show that the summary stays frozen while fixing.
+- Trade journeys answer "Where is the work?" (C2) and the scope lists (M8,
+  M10); the homeowner question is answered on the contacts step (M14, M16).
+- A District-records card replaces the building-type radios until "Change" is
+  pressed: `answer()` presses it first. `answerRest()` accepts "Is that
+  right?" record values.
+
+**End-to-end tests added**: `tests/e2e/workflow-audit.spec.ts` (5): the owner's
+report (2586 Nelson Ave + Electrical: "Single family house" pre-filled, no
+"New construction", no description on Project), vacant lot, strata unit
+interior, commercial tenant improvement, demolition.
+
+## Applicant walkthrough (2026-12-07)
+
+`docs/reviews/applicant-walkthrough.md` walked the form as applicants. The
+contract changes are in RULES-CONTRACT.md §2.4 (new predicates, `staffNotes`),
+§2.5 (several types of work), §4.1 (generated application forms), §12
+(`forms/` in the package) and §16 items 21–33.
+
+**Acceptance tests changed** (each to follow a decision recorded in §16, none
+to relax a check):
+
+- `bp-common`, `bp-mfc-ti` (BP-ALL-001 / BP-MFC-001), `demolition` (DEMO-001),
+  `trade-permits` (EL-001, MECH-001): the District application form is
+  `when: 'generated'` and flagged, not a firm `application` upload (C1, §16
+  item 21). The online form is the application; staff may still ask for a
+  signed paper form, which is the open question the flag carries.
+- `bp-mfc-ti` awning (BP-MFC-020): the TI fixture adds `interior_only: 'no'`.
+  Interior-only work no longer asks about awnings over public property (M10,
+  item 29), so the test states that the work is outside too.
+- `bp-sfd`: deck site plan `[-BP-SFD-003]` → `[+BP-SFD-003]` flagged; pool
+  cross-sections `[-BP-SFD-006]` → `[+BP-SFD-006]` flagged; deck
+  `[-BP-SFD-006]` → `[+BP-SFD-004] [+BP-SFD-006]` flagged (M9, item 28: stricter
+  reading, flagged because the rows' "Applies to" may not cover decks and
+  pools). The `[-BP-SFD-006]` check moved to solar panels, which still get no
+  cross-sections. The climatic-data test uses an addition (m4, item 30).
+- `excluded-and-general`: asks `home_warranty_route` instead of
+  `residential_hpa_applies` (M8, item 27).
+- `scenarios-real-parcels`: new-house and new-building scenarios list
+  `EL:related` (EL-001, M7, item 26); the restaurant TI with a grease
+  interceptor lists `MECH:related`; the TI scenario expects no
+  `site-disclosure-may-apply` (m4, item 30).
+- `trade-permits`: `[-EL-001]` on a BP now uses an interior alteration with no
+  electrical work, and a new `[+EL-001]` test covers the related electrical
+  permit for a new house (item 26). `bc-hydro-service` is `beforeIssuance`
+  (m13, item 31: EL-008 says before work).
+- `upload-package`: the zip has `forms/S01-building-permit-application.html`
+  (C1, §12).
+- `workflow-audit`: `interior_only` is implied, not asked, for
+  "Alteration: interior only" (M10, item 29).
+
+**Tests added**: `tests/unit/applicant-walkthrough.test.ts` (114 tests):
+no required upload of a District form for every permit, building type and
+work (flow-dependency rule); multi-work unions (deck + pool, addition +
+suite, one application fee and one damage deposit); the review shows every
+contact entered (licences, FSR, owner 1 as applicant, required
+professionals); draft version 3 → 4; contacts and documents agree on
+"Staff to confirm"; trade hazmat survey; home-warranty routes; separate
+fee lines in the side panel. Plus a `[+EL-001]` acceptance test.
+
+**Unit and e2e tests changed**: `step-order` (a contractor applying is the
+contractor by default, M3), `review-fixes` (unknown draft version is now 5),
+`workflow-ui` (demolition is no longer pre-filled, m12; the structure is,
+M14); e2e helpers choose "Someone else" for a named owner, the electrical
+value is answered after the scope (m1), interior-only work skips the lot
+questions (M10), new houses answer who builds them (M8).
+
+## Applicant walkthrough, pass 2 (2026-12-07)
+
+`docs/reviews/applicant-walkthrough-2.md` (1 critical, 6 major, 17 minor). The
+decisions are RULES-CONTRACT.md §11, §12 and §16 items 34–40.
+
+- **34 (P2-1, critical): design rule.** A document marked "Staff to confirm" never
+  blocks the package: it is `pendingStaffConfirmation`, not `missing`; the
+  manifest keeps `complete: true` when only those are missing. Documents the
+  matrix requires firmly still block.
+- **35 (P2-1):** interior-only work in one strata unit gets no envelope
+  professional (BP-SFD-012 is about the envelope); the architect (BP-MFC-006,
+  BP-TI-008) is gated by `unit_affects_fire_separations`. Open for staff: the
+  CFSP for one unit (Q-FIRE-2) stays listed, flagged.
+- **36 (P3-1):** radio amplification logic checked against S24 s.4.3; not
+  inverted, unchanged. Houses stay flagged Q-FIRE-3 (now non-blocking).
+- **37 (P3-2):** arborist report from BP-ALL-024. No tree protection plan
+  document: BP-ALL-023 asks for barriers and an inspection, not a document.
+- **38 (P1-1):** EL-004 has no indoor/outdoor qualifier in the matrix, so
+  indoor equipment keeps the site plan as "staff to confirm" (non-blocking)
+  rather than dropping it. **Question for staff:** is a site plan needed for an
+  EV charger inside a garage?
+- **39, 40:** plumbing quantities, pool scope, unit or suite (UI only).
+
+**Acceptance tests changed** (both follow item 34, none relaxes a check):
+
+- `upload-package` "bytes without the PDF signature" and "allowIncomplete":
+  the fixture's SFD interior-alteration site plan is "staff to confirm", so without a valid upload it is now `pendingStaffConfirmation`
+  instead of `missing`. The invalid file still makes `ok`/`complete` false; the
+  tests assert both lists.
+
+**Tests added**: `tests/unit/applicant-walkthrough-2.test.ts`: the flow-dependency
+rule "no staffToConfirm document ever blocks download" over every permit,
+building type and work on three parcels, with and without "Not sure"
+answers; the condo kitchen (201-475 13th Street), radio amplification, trees,
+the EV charger at 2586 Nelson Avenue, plumbing quantities, stale contractor
+fields (B-1), unit or suite, VCH suggestion and minors. The screenshot spec
+asserts and captures the "Staff may ask for these" group.

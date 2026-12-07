@@ -81,7 +81,7 @@ describe('C4: zip directories cannot escape uploads/', () => {
     if (!r.ok) return;
     for (const name of Object.keys(unzipSync(r.zip))) {
       expect(name.split('/')).not.toContain('..');
-      expect(name).toMatch(/^(manifest\.json|summary\.html|uploads\/[a-z0-9._-]+\/[a-z0-9._-]+)$/);
+      expect(name).toMatch(/^(manifest\.json|summary\.html|forms\/S\d\d-[a-z0-9-]+\.html|uploads\/[a-z0-9._-]+\/[a-z0-9._-]+)$/);
     }
   });
 });
@@ -187,7 +187,7 @@ describe('C2: stored drafts are checked field by field', () => {
     expect(d.values).toEqual({ permit: 'BP' });
     expect(d.attempted).toEqual([]);
     expect(() => compile(d)).not.toThrow();
-    expect(normalizeDraft({ version: 3 })).toBeNull();
+    expect(normalizeDraft({ version: 5 })).toBeNull();
     expect(loadDraft({ getItem: () => '{not json' }).step).toBe(0);
   });
 });

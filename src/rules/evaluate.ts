@@ -18,22 +18,25 @@ import type {
   WarningItem,
 } from './contract';
 import { DISCLAIMER, FEE_SCHEDULE } from './constants';
+import { additionalWorks } from './derive';
+import { mergeEvaluations } from './merge';
 import { DEPARTMENT_NAMES, NEXT_INFO, PERMIT_NAMES, PRE_NAMES, WARN_TEXT, docInfo } from './catalogue';
 import { common } from './common';
 import { demolition } from './demolition';
-import { makeCtx, Out, trace, type Ctx } from './engine';
+import { expandScopes, homeWarrantyRoute, makeCtx, Out, trace, type Ctx } from './engine';
 import { computeFees, summarize } from './fees';
 import { mfcTi } from './mfc-ti';
 import type { RuleModule } from './module';
 import { prerequisites } from './prerequisites';
 import { computeQuestions } from './questions';
+import { records } from './records';
 import { registeredProfessionals } from './rp';
 import { sanitizeAnswers } from './sanitize';
 import { sfd } from './sfd';
 import { smallWorks } from './small-works';
 import { trades } from './trades';
 
-const MODULES: RuleModule[] = [prerequisites, common, sfd, smallWorks, demolition, mfcTi, trades, registeredProfessionals];
+const MODULES: RuleModule[] = [prerequisites, common, sfd, smallWorks, demolition, mfcTi, trades, registeredProfessionals, records];
 
 const PRIMARY_ROWS: Record<PermitType, RowId[]> = {
   BP: ['BP-ALL-001'],
@@ -48,6 +51,8 @@ function documentPermit(id: DocumentId, c: Ctx, out: Out): PermitType {
   const primary: PermitType = c.permit ?? 'BP';
   if (id.startsWith('rp:')) return c.isSPR ? 'SPR' : 'BP';
   switch (id) {
+    case 'arborist-report':
+      return c.isDEMO ? 'DEMO' : 'BP';
     case 'title-search':
     case 'construction-fire-safety-plan':
     case 'site-survey':
@@ -92,9 +97,22 @@ function documentPermit(id: DocumentId, c: Ctx, out: Out): PermitType {
 
 const PLANNING_PREREQS = ['PRE-WF', 'PRE-FS', 'PRE-ENV', 'PRE-CH', 'PRE-DUP', 'PRE-FC', 'PRE-HER-LC', 'PRE-UL', 'PRE-DVP'] as const;
 
+/**
+ * §2.5 (applicant review C2): a building permit with several types of work is evaluated once per work
+ * and the results are merged (the union of the requirements; see merge.ts).
+ */
 export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
   // Never trust the shape of stored answers (§2.2): bad lists, objects and negative numbers are dropped.
   const A = sanitizeAnswers(input);
+  const extra = additionalWorks(A.permit, A.work, A.additional_works);
+  if (!extra.length) return evaluateOne(P, A);
+  const works = [A.work!, ...extra];
+  return mergeEvaluations(works.map((work) => ({ work, ev: evaluateOne(P, { ...A, work }) })));
+}
+
+/** Requirements for one type of work. */
+function evaluateOne(P: Parcel | null, input: Answers): Evaluation {
+  const A = expandScopes(input);
   const c = makeCtx(P, A);
   const out = new Out();
 
@@ -140,7 +158,7 @@ export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
   // ---- documents
   const planningAll = PLANNING_PREREQS.filter((p) => out.pres.has(p)).every((p) => inHand.includes(p));
   const documents: DocumentItem[] = [...out.docs.map.entries()].map(([id, b]) => {
-    const info = docInfo(id);
+    const info = docInfo(id, { mfcForm: c.MFC_FORM, homeWarranty: homeWarrantyRoute(A) });
     return {
       id,
       name: info.name,
@@ -169,25 +187,11 @@ export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
     ...trace(b.contribs, b.context),
   }));
 
-  // ---- departments (§7)
-  const deps = new Map<DepartmentId, RowId[]>();
-  const route = (d: DepartmentId | null, rows: RowId[]) => {
-    if (!d) return;
-    const r = deps.get(d) ?? [];
-    for (const x of rows) if (!r.includes(x)) r.push(x);
-    deps.set(d, r);
-  };
-  for (const p of permits) route(p.department, p.rowIds);
-  for (const p of prerequisitesOut) route(p.department, p.rowIds);
-  for (const d of documents) route(d.department, d.rowIds);
-  if (permits.some((p) => p.issuer === 'district')) route('permits_inspections', []);
-  const departments: DepartmentItem[] = [...deps.entries()].map(([id, rowIds]) => ({ id, name: DEPARTMENT_NAMES[id], rowIds }));
-
   return {
     permits,
     documents,
     prerequisites: prerequisitesOut,
-    departments,
+    departments: departmentsFor(permits, prerequisitesOut, documents),
     questions: computeQuestions(c, out),
     fees,
     feeSummary: summarize(fees),
@@ -197,3 +201,19 @@ export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
   };
 }
 
+
+/** §7: the departments that review the permits, prerequisites and documents. */
+export function departmentsFor(permits: PermitItem[], prerequisites: PrerequisiteItem[], documents: DocumentItem[]): DepartmentItem[] {
+  const deps = new Map<DepartmentId, RowId[]>();
+  const route = (d: DepartmentId | null, rows: RowId[]) => {
+    if (!d) return;
+    const r = deps.get(d) ?? [];
+    for (const x of rows) if (!r.includes(x)) r.push(x);
+    deps.set(d, r);
+  };
+  for (const p of permits) route(p.department, p.rowIds);
+  for (const p of prerequisites) route(p.department, p.rowIds);
+  for (const d of documents) route(d.department, d.rowIds);
+  if (permits.some((p) => p.issuer === 'district')) route('permits_inspections', []);
+  return [...deps.entries()].map(([id, rowIds]) => ({ id, name: DEPARTMENT_NAMES[id], rowIds }));
+}

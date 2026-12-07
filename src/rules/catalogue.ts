@@ -8,6 +8,7 @@ import type {
   Discipline,
   DocumentId,
   DocumentWhen,
+  HomeWarrantyRoute,
   NextStepId,
   NextStepItem,
   PermitId,
@@ -30,10 +31,12 @@ const d = (name: string, why: string, department: DepartmentId = 'permits_inspec
   department,
 });
 
+const GENERATED_WHY = 'Written from your answers and included in your application package. Nothing to upload.';
+
 type FixedDocId = Exclude<DocumentId, `rp:${string}`>;
 
 export const DOCS: Record<FixedDocId, DocInfo> = {
-  'application-form': d('Building permit application form', 'Every building permit starts with the signed application form.'),
+  'application-form': d('Building Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'title-search': d('Land title search (no more than 30 days old, with charges)', 'Shows who owns the property and any covenants, easements or rights of way on title.'),
   'owner-authorization': d("Registered Owner's Authorization Letter (all owners)", 'Someone other than the owner is applying, so every registered owner must sign this letter to authorize the application.'),
   'corporate-search': d('Corporate search showing signing authority', 'The owner is a company, so the District needs to see who can sign for it.'),
@@ -46,7 +49,7 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'private-system-approval': d('Approval of the private sewage, water or storm system', 'A private on-site system needs approval before the permit is issued.', 'land_development', 'beforeIssuance'),
   'alternative-solution': d('Alternative Solution application and report', 'The design uses an alternative solution to the Building Code, which needs its own review.'),
   'alternative-solution-completion': d('Alternative Solution certification of compliance', 'Before the final inspection the professional confirms the alternative solution was built as accepted.', 'permits_inspections', 'beforeInspection'),
-  'home-warranty': d('New home warranty registration or owner-builder authorization', 'New homes need home-warranty coverage (or an exemption) before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  'home-warranty': d('New home warranty registration, Owner Builder Authorization or proof of exemption', 'Every new home needs one of these from BC Housing before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
   'hazmat-survey': d('Hazardous materials (hazmat) survey', 'The building was built before 1990, so asbestos and lead must be surveyed before work disturbs it.', 'permits_inspections', 'beforeIssuance'),
   'hazmat-clearance-letter': d('Hazmat clearance letter (if asbestos or lead was found)', 'If the survey finds hazardous materials, a clearance letter is needed after abatement.', 'permits_inspections', 'beforeInspection'),
   'hazmat-commitment-letter': d('Confirmation of Commitment – Hazardous Materials', 'The owner commits to handling hazardous materials in an older building safely.'),
@@ -74,11 +77,11 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'landscape-estimate': d('Landscape cost estimate', 'The estimate sets the landscape security deposit.', 'planning'),
   'schedules-c': d('Schedules C-A / C-B (assurance of field review)', 'Registered Professionals confirm their field reviews before the final inspection.', 'permits_inspections', 'beforeInspection'),
   'schedule-a': d('Schedule A (owner and coordinating Registered Professional)', 'When Registered Professionals are involved, the owner names a coordinating professional.'),
-  'pool-rp-opinion': d("Registered Professional's opinion on the pool", 'A professional confirms the pool will not leak or fail.'),
+  'pool-rp-opinion': d("Engineer's letter that the pool will not leak or fail", 'A Registered Professional (usually a structural or geotechnical engineer) must confirm in writing that the pool design will not leak or fail.'),
   'solar-drawings': d('Solar roof plan, elevations, details and structural drawings', 'Shows how the solar panels are mounted and that the roof can carry them.'),
   'solar-electrical-drawings': d('Solar PV electrical drawings', 'Solar PV needs electrical drawings and an electrical permit.'),
   'solar-plumbing-drawings': d('Solar hot water plumbing drawings', 'Solar hot water that changes the plumbing needs plumbing drawings and a plumbing permit.'),
-  'demolition-application-form': d('Demolition Permit Application', 'Demolishing a structure needs a demolition permit.'),
+  'demolition-application-form': d('Demolition Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'housing-form-demolition': d('Housing Form – house or duplex demolition', 'The District records housing units that are demolished.', 'planning'),
   'housing-form-mf-demolition': d('Housing Form – multi-family demolition', 'The District records rental and other units that are demolished.', 'planning'),
   'demolition-scope-of-work': d('Scope of Work – separate demolition permit', 'Describes the demolition when it is applied for without a building permit.'),
@@ -108,6 +111,7 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'wall-assemblies-stc': d('Wall assemblies and sound ratings', 'Shows sound separation between units.'),
   'traffic-control-signage-plan': d('Traffic control signage plan and site signage', 'Major projects need traffic control and site signage approved.', 'land_development', 'beforeIssuance'),
   'works-services-agreement': d('Works and Services Agreement', 'New development may need off-site works secured by agreement.', 'land_development', 'beforeIssuance'),
+  'arborist-report': d('Arborist report for the tree cutting permit', 'An ISA-certified arborist reports on each protected tree to be cut. It goes with the tree cutting permit application, which District staff review with this permit.', 'environment', 'beforeIssuance'),
   'tree-management-plan': d('Tree Management Plan and arborist report', 'Trees on or near the site must be protected or replaced.', 'environment'),
   'bc-building-code-checklist': d('BC Building Code Checklist', 'Large projects submit the professional associations’ Code checklist.'),
   'part9-step-code-dvr': d('Part 9 Step Code Design Verification Report', 'Part 9 multi-family buildings must verify their energy step.'),
@@ -115,11 +119,11 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'ti-code-summary-sheet': d('Building Code Classification Summary Sheet – TI', 'Summarizes the Code classification of the space being altered.'),
   'building-move-package': d('Building move: professional certification, services and route approval', 'A building being moved must be certified and its route approved.', 'permits_inspections', 'beforeIssuance'),
   'temporary-building-package': d('Temporary building plans, statement of use and compliance report', 'A temporary building needs plans and a statement of how long it will stay.'),
-  'electrical-application-form': d('Electrical Permit Application', 'Electrical work needs an electrical permit.'),
+  'electrical-application-form': d('Electrical Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'electrical-declaration': d('Electrical contractor authorization and declaration', 'The electrical contractor (or homeowner) declares who is responsible for the work.'),
-  'electrical-site-plan': d('Site plan showing equipment location', 'Outdoor equipment such as heat pumps, generators and chargers must be located on a plan.'),
+  'electrical-site-plan': d('Site plan showing equipment location', 'Shows where the heat pump, air conditioner, generator or EV charger will be, indoors or outdoors.'),
   'load-calculation': d('Electrical load calculation form', 'Shows the electrical service can carry the new load.'),
-  'mechanical-application-form': d('Mechanical Permit Application', 'The District form for the plumbing, drainage and hot water heating permit (and fire sprinklers).'),
+  'mechanical-application-form': d('Mechanical Permit Application Form', `${GENERATED_WHY} The District calls the plumbing, drainage, hot water heating and sprinkler permit a Mechanical Permit.`, 'permits_inspections', 'generated'),
   'mechanical-schematics': d('Plumbing schematic drawings', 'Multi-family and commercial plumbing needs schematic drawings.'),
   'mechanical-letter-of-assurance': d('Letter of assurance (Part 3)', 'Part 3 mechanical design is certified by a professional.'),
   'hydronic-design': d('Boiler layout, heat loss calculation and design certificate', 'Hot water heating systems need a design package.'),
@@ -143,14 +147,34 @@ const DISCIPLINE_NAMES: Record<Discipline, string> = {
   civil_stormwater: 'Civil / stormwater',
 };
 
-export function docInfo(id: DocumentId): DocInfo {
+/** What the name of some documents depends on. */
+export interface DocContext {
+  /** The building permit uses the commercial and multi-family form (S32), not S01. */
+  mfcForm?: boolean;
+  homeWarranty?: HomeWarrantyRoute | 'covered' | null;
+}
+
+const HOME_WARRANTY: Record<HomeWarrantyRoute, DocInfo> = {
+  licensed_builder: d('New home warranty registration (licensed residential builder)', 'A new home built by a licensed residential builder needs home-warranty insurance and the BC Housing New Home Registration before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  owner_builder: d('Owner Builder Authorization (BC Housing)', 'An owner-builder needs the Owner Builder Authorization from BC Housing before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  exempt: d('Proof of exemption from home-warranty insurance', 'BC Housing decides whether a new home is exempt. Send its confirmation before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  unknown: d('New home warranty registration, Owner Builder Authorization or proof of exemption', 'Every new home needs one of these from BC Housing before the permit is issued: home-warranty registration by a licensed builder, an Owner Builder Authorization, or proof of an exemption.', 'permits_inspections', 'beforeIssuance'),
+};
+
+export function docInfo(id: DocumentId, ctx: DocContext = {}): DocInfo {
+  if (id === 'application-form') {
+    return ctx.mfcForm
+      ? d('Building Permit Application Form – Commercial & Multi-Family', GENERATED_WHY, 'permits_inspections', 'generated')
+      : d('Building Permit Application Form – Single Family & Duplex', GENERATED_WHY, 'permits_inspections', 'generated');
+  }
+  if (id === 'home-warranty' && ctx.homeWarranty && ctx.homeWarranty !== 'covered') return HOME_WARRANTY[ctx.homeWarranty];
   if (id.startsWith('rp:')) {
     const disc = id.slice(3) as Discipline;
     const n = DISCIPLINE_NAMES[disc] ?? disc;
     const sched = disc === 'landscaping' ? 'Schedule L' : 'Schedule B';
     return d(
       `${n} Registered Professional: sealed drawings, ${sched} and Declaration of Insurance`,
-      `This project needs a ${n.toLowerCase()} Registered Professional, who seals the drawings and gives a letter of assurance.`,
+      `This project needs ${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()} Registered Professional, who seals the drawings and gives a letter of assurance.`,
     );
   }
   return DOCS[id as FixedDocId];
@@ -161,7 +185,7 @@ export const PERMIT_NAMES: Record<PermitId, { name: string; why: string }> = {
   DEMO: { name: 'Demolition permit', why: 'Demolishing a structure needs a demolition permit.' },
   EL: { name: 'Electrical permit', why: 'Electrical work needs an electrical permit from the District.' },
   MECH: { name: 'Plumbing, drainage and hot water heating permit', why: 'Plumbing, drainage or hot water heating work needs this permit. The District form calls it a Mechanical Permit.' },
-  SPR: { name: 'Fire sprinkler permit', why: 'Sprinkler work needs a sprinkler permit.' },
+  SPR: { name: 'Fire sprinkler permit', why: 'New homes and other new buildings must be fully sprinklered (Fire Rescue Bylaw, Part 13), and installing or changing sprinklers needs its own sprinkler permit.' },
   STREET_OCC: { name: 'Street occupancy permit', why: 'Using a District road or boulevard during construction needs a street occupancy permit.' },
   TSBC_GAS: { name: 'Gas permit (Technical Safety BC)', why: 'Gas work is permitted by Technical Safety BC, not the District.' },
 };
@@ -190,7 +214,7 @@ export const WARN_TEXT: Record<WarningId, string> = {
   'nesting-season': 'Tree cutting during bird nesting season may need a nesting survey first.',
   'grinder-pump': 'A grinder pump needs District approval of the sewer connection.',
   'zoning-precheck': 'Check the zoning (floor area, height, setbacks) before you apply; staff can pre-check.',
-  'climatic-data': 'Snow and wind loads are higher on the upper slopes. Your designer must use the weather (climatic) data for your property’s elevation.',
+  'climatic-data': 'Your designer must use the Building Bylaw’s climatic data (snow, wind, rain and earthquake) for your property’s elevation. Snow loads rise above 360 m, so this matters most on the upper slopes.',
   'energy-target': 'New buildings must meet the required BC Energy Step Code step.',
   'coach-house-limits': 'Coach houses have limits on size, height and storeys in the Zoning Bylaw.',
   'suite-limits': 'Secondary suites have size and parking limits in the Zoning Bylaw.',
@@ -212,13 +236,20 @@ export const WARN_TEXT: Record<WarningId, string> = {
   'rock-removal-limits': 'In single- and two-family zones, blasting and rock breaking are allowed only for the house, garage, coach house and driveway; other work needs the Director’s approval.',
   'rock-volume-cap': 'The rock volume entered is more than the cap for this lot in a single- or two-family zone.',
   'soil-minor-works': 'Soil work up to 1.2 m deep may be minor works without a Soil Permit if every condition is met.',
+  'not-zoned-jurisdiction': 'This property is not zoned by the District. It may be on First Nations reserve land, where another authority issues permits. Check with the District before you apply.',
+  'building-differs-from-records': 'Your answer about the building is different from the District records. Staff will check which is right.',
+  'work-conflicts-with-parcel': 'District records describe this property differently from the work you chose (for example, new construction on a strata unit, or an alteration on a vacant lot). Staff will check it. If the property details are wrong, say so in your notes.',
+  'zone-mismatch': 'The zone does not normally allow a new building of this type. You may need a rezoning. Staff will check.',
+  'work-type-mismatch': 'This type of work does not go with this type of building: a secondary suite is in a house or duplex, and a tenant improvement is in a commercial, institutional, industrial or multi-family building. Change the building or the work.',
+  'interior-only-work': 'You said all of the work is inside the building, so the form did not ask about creeks, trees, excavation, soil, driveways, District land or variances. Staff will confirm none of those apply.',
+  'homeowner-permit-check': 'Homeowner permits are for the owner’s own single-family home. Staff will confirm a homeowner permit is possible for a duplex, coach house or strata property.',
 };
 
 export const NEXT_INFO: Record<NextStepId, { when: NextStepItem['when']; text: string }> = {
-  'abatement-after-permit': { when: 'afterIssuance', text: 'If the survey finds asbestos or lead, a qualified contractor must remove it safely before any demolition or renovation work touches it.' },
+  'abatement-after-permit': { when: 'afterIssuance', text: 'If the hazardous materials survey finds asbestos or lead, a qualified contractor must remove it safely before the work disturbs it.' },
   'site-conditions': { when: 'duringConstruction', text: 'Keep the site safe, tidy and within construction hours.' },
   'rp-change-notice': { when: 'duringConstruction', text: 'Tell the District in writing if a Registered Professional changes.' },
-  'tree-protection-barriers': { when: 'afterIssuance', text: 'Install tree protection barriers before work starts.' },
+  'tree-protection-barriers': { when: 'afterIssuance', text: 'Install tree protection barriers (Tree Bylaw Schedule A) around the protected and boulevard trees near the work before any site preparation, demolition, excavation or construction, then book a District Arborist inspection.' },
   'wildfire-interface-protocol': { when: 'duringConstruction', text: 'Follow the wildfire interface construction protocol on site.' },
   'permit-time-limits': { when: 'afterIssuance', text: 'Start work within the permit time limit and keep it active.' },
   'demolition-recycling-report': { when: 'afterIssuance', text: 'Submit the demolition waste recycling report.' },
@@ -236,9 +267,9 @@ export const NEXT_INFO: Record<NextStepId, { when: NextStepItem['when']; text: s
   'planning-acceptance-before-final': { when: 'beforeInspection', text: 'Planning must accept the development permit conditions before the final inspection.' },
   'dcc-payment': { when: 'beforeIssuance', text: 'Pay Development Cost Charges before the permit is issued.' },
   'trade-permits-sequencing': { when: 'afterIssuance', text: 'Trade permits follow the building permit on major projects.' },
-  'ti-trade-permits': { when: 'beforeInspection', text: 'Get the trade permits the tenant improvement needs.' },
+  'ti-trade-permits': { when: 'beforeInspection', text: 'Get the electrical, plumbing and sprinkler permits for the trade work in the tenant improvement before those inspections.' },
   'tenant-business-licence': { when: 'afterFinal', text: 'The tenant needs a business licence.' },
-  'bc-hydro-service': { when: 'afterIssuance', text: 'Arrange the new or relocated service with BC Hydro.' },
+  'bc-hydro-service': { when: 'beforeIssuance', text: 'Before any service equipment is installed, contact BC Hydro about the service location and feed, and tell the District.' },
   'annual-electrical-permit': { when: 'beforeOccupancy', text: 'Large buildings may need an annual electrical operating permit.' },
   'standpipes-during-construction': { when: 'duringConstruction', text: 'Standpipes must be in service as the building rises.' },
   'sprinkler-certificates': { when: 'beforeOccupancy', text: 'Submit the sprinkler test certificates before occupancy.' },
@@ -260,6 +291,7 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   code_part: 'Is the building designed under Part 3 or Part 9 of the BC Building Code?',
   occupancy_classes: 'What are the major occupancy classes?',
   business_name: 'What is the business name?',
+  unit_number: 'Which unit or suite is the work in?',
   operation_type: 'What type of operation is it?',
   built_pre_1990: 'Was the building built before 1990?',
   hazmat_acknowledged: 'Do you acknowledge the hazardous materials requirements?',
@@ -305,6 +337,8 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   contaminated_soils: 'Could the site have contaminated soils?',
   registered_professionals: 'Which Registered Professionals are engaged?',
   common_egress_firewalls: 'Does the building have common egress systems and firewalls?',
+  equipment_outdoors: 'Will any of the equipment be outdoors?',
+  unit_affects_fire_separations: 'Does the work change exits, corridor walls or the fire separations between the unit and the rest of the building?',
   driveway_change: 'Is the driveway new or changed?',
   work_on_district_land: 'Will work be done on District land (the boulevard)?',
   street_occupancy: 'Will construction occupy the street?',
@@ -336,6 +370,12 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   homeowner_doing_own_work: 'Are you a homeowner doing your own work?',
   contractor: 'Who is the contractor?',
   contractor_business_licence: "What is the contractor's business licence number?",
+  existing_building: 'What is on the lot now?',
+  interior_only: 'Is all of the work inside the building, with no change to the outside, the lot or the floor area?',
+  el_scope: 'What does the electrical work include?',
+  el_service_type: 'Is the service overhead or underground?',
+  electrical_value_estimate: 'Is the electrical value an estimate?',
+  mech_scope: 'What does the plumbing work include?',
   heat_pump_generator_ac_ev: 'Are you installing a heat pump, generator, air conditioner or EV charger?',
   ev_charger: 'Are you installing an EV charger?',
   el_new_or_relocated_service: 'Is the electrical service new or relocated?',
@@ -352,4 +392,12 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   gas_work: 'Is there any gas work?',
   fuel_fired_or_chimney: 'Are you installing a fuel-fired appliance, fireplace or chimney?',
   suite_rented: 'Will the suite or coach house be rented?',
+  additional_works: 'Is any other work part of this project?',
+  trade_work: 'Does the work include electrical, plumbing or sprinkler work?',
+  home_warranty_route: 'Who will build the new home?',
+  trade_opens_building: 'Will the work open walls, ceilings or floors, or remove building materials?',
+  related_bp_number: 'What is the building permit number of the building under construction?',
+  deck_height_m: 'How high is the deck floor above the ground (m)?',
+  deck_area_m2: 'What is the area of the deck (m²)?',
+  pool_type: 'What type of pool is it?',
 };

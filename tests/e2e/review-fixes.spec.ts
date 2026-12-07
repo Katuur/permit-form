@@ -53,17 +53,23 @@ test('C3: a draft saved with an older data snapshot is refreshed from the curren
   expect(stored.parcel.data_as_of).not.toBe('2020-01-01');
 });
 
-test('contacts step: phone group, required mailing address, autocomplete; role hint on Project (A4, A5, A6, C8)', async ({ page }) => {
+test('contacts step: phone group, required mailing address, autocomplete; role hint (A4, A5, A6, C8)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'What are you applying for?');
-
-  // A6: who is applying is asked with the permit; its hint is part of the group's description.
-  await expect(page.locator('#applicant_role')).toHaveAttribute('aria-describedby', /applicant_role-hint/);
-  await expect(page.locator('#applicant_role-hint')).toContainText('tenant improvement');
   await choosePermit(page, 'BP', 'owner');
+  await answer(page, 'work', 'alteration_interior');
   await page.locator('#rail-people').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Who is involved?' })).toBeFocused();
+
+  // A6: who is applying is asked at the top of the contacts step (workflow audit M16); its hint is part of the group's description.
+  // Tenants are offered only where they can apply (Table F), so the hint shows for a commercial building.
+  await expect(page.locator('input[name="applicant_role"][value="tenant"]')).toHaveCount(0);
+  await page.locator('#rail-project').click();
+  await answer(page, 'building_type', 'commercial');
+  await page.locator('#rail-people').click();
+  await expect(page.locator('#applicant_role')).toHaveAttribute('aria-describedby', /applicant_role-hint/);
+  await expect(page.locator('#applicant_role-hint')).toContainText('tenant improvement');
 
   // A5: autofill tokens for the applicant only.
   await expect(page.locator('#applicant-name')).toHaveAttribute('autocomplete', 'name');
@@ -79,12 +85,9 @@ test('contacts step: phone group, required mailing address, autocomplete; role h
   await expect(phones).toContainText('Enter at least one phone number');
   await expect(phones).not.toContainText('(optional)');
   // Mailing address: optional for an owner, required (with the reason) for anyone else.
-  await expect(page.locator('#applicant-role-note')).toContainText('You are applying as the owner');
+  await radio(page, 'applicant_role', 'owner');
   await expect(page.locator('label[for="applicant-address"]')).toContainText('(optional)');
-  await page.locator('#applicant-role-note').getByRole('button', { name: /Change who is applying/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'What are you applying for?' })).toBeFocused();
   await radio(page, 'applicant_role', 'agent');
-  await page.locator('#rail-people').click();
   await expect(page.locator('label[for="applicant-address"]')).not.toContainText('(optional)');
   await expect(page.locator('#applicant-address')).toHaveAttribute('aria-required', 'true');
   await expect(page.locator('#applicant-address-hint')).toContainText('not the owner');
@@ -93,17 +96,25 @@ test('contacts step: phone group, required mailing address, autocomplete; role h
   await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
 });
 
-test('tenant rule is checked on the Project step, next to who is applying', async ({ page }) => {
+test('tenant rule is checked on the contacts step, next to who is applying', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'What are you applying for?');
+  // A tenant applies for a commercial building, then the work changes to a deck on a house.
   await choosePermit(page, 'BP', 'tenant');
-  await page.fill('#description', 'New deck.');
+  await answer(page, 'building_type', 'commercial');
+  await answer(page, 'work', 'alteration_interior');
+  await page.locator('#rail-people').click();
+  await radio(page, 'applicant_role', 'tenant');
+  await page.locator('#rail-project').click();
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'deck');
+  await page.locator('#rail-people').click();
+  // The current choice stays visible even though it is no longer offered (Table F), and Continue reports it.
+  await expect(page.locator('input[name="applicant_role"][value="tenant"]')).toBeChecked();
   await page.getByRole('button', { name: 'Continue' }).click();
   const sum = page.locator('#errsum');
-  await expect(sum).toContainText('A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building type below.');
+  await expect(sum).toContainText('A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building or the work on the Permit and work step.');
   await expect(sum).not.toContainText('Applicant step');
   await sum.getByRole('link', { name: /A tenant can apply/ }).click();
   await expect(page.locator('#applicant_role-0')).toBeFocused();
@@ -118,16 +129,16 @@ test('error summary: focused, not an alert, frozen while fixing; title says Erro
   const sum = page.locator('#errsum');
   await expect(sum).toBeFocused();
   await expect(sum).not.toHaveAttribute('role', 'alert');
-  await expect(page).toHaveTitle(/^Error: Step 2 of 6: Project/);
-  await expect(sum).toContainText('Choose who is applying.');
+  await expect(page).toHaveTitle(/^Error: Step 2 of 6: Permit and work/);
+  await expect(sum).toContainText('Choose which permit');
   const before = await sum.innerText();
-  await page.fill('#description', 'New deck.');
+  await radio(page, 'permit', 'BP');
   // The inline message goes away at once, the summary keeps its list until the next Continue.
-  await expect(page.locator('#description-err')).toHaveCount(0);
+  await expect(page.locator('#permit-err')).toHaveCount(0);
   expect(await sum.innerText()).toBe(before);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(sum).not.toContainText('Describe the work');
-  await expect(sum).toContainText('Choose who is applying.');
+  await expect(sum).not.toContainText('Choose which permit');
+  await expect(sum).toContainText('type of work');
 });
 
 test('staff toggletip: outside click closes it; no internal ids shown (A1, P1)', async ({ page }) => {
@@ -135,14 +146,14 @@ test('staff toggletip: outside click closes it; no internal ids shown (A1, P1)',
   await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'BP', 'owner');
-  await page.fill('#description', 'New house.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
   await answer(page, 'construction_value', '900000');
   await answer(page, 'storeys', '2');
   await answer(page, 'building_floor_area_m2', '300');
+  await answer(page, 'demolish_existing', 'no');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   const badge = page.locator('#scope-warnings .badge.staff').first();
   await expect(badge).toBeVisible();
   const tt = badge.locator('xpath=..');
@@ -162,13 +173,12 @@ test('"Not sure" never forces a made-up number (A7)', async ({ page }) => {
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'BP', 'owner');
-  await page.fill('#description', 'Rear addition.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'addition');
   await answer(page, 'construction_value', '200000');
   await answer(page, 'addition_area_m2', '30');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await expect(page.locator('#step-scope .lede')).toContainText('Where you see “Not sure”');
   await answer(page, 'protected_trees_to_cut', 'unknown');
   await expect(page.locator('label[for="q-protected_trees_count"]')).toContainText('(optional)');
@@ -191,7 +201,6 @@ test('fees panel before a permit is chosen; demolition cost label (P4, P5)', asy
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'DEMO', 'owner');
   await expect(page.locator('label[for="q-construction_value"]')).toContainText('Cost of the demolition work');
-  await page.fill('#description', 'Demolish the house.');
   await answer(page, 'demolition_structure', 'sfd');
   await answerRest(page);
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -203,12 +212,13 @@ test('plumbing quantities: an unreadable list is reported, not dropped (N7)', as
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'MECH', 'owner');
-  await page.fill('#description', 'New water service.');
-  await answer(page, 'building_type', 'sfd');
-  await answer(page, 'work', 'alteration_interior');
+  // Workflow audit C2/M1: a trade permit asks where the work is; the plumbing work is chosen from a list (M10).
+  await answer(page, 'trade_where', 'existing_building');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
-  await answer(page, 'geothermal', 'none');
+  await continueStep(page, 'Tell us about the work');
+  await page.locator('#qf-mech_scope input[value="water_service"]').check();
+  // Geothermal is asked only when it is ticked in the list (workflow audit M10).
+  await expect(page.locator('#qf-geothermal')).toHaveCount(0);
   if (await page.locator('#qf-storm_outlet').count()) await answer(page, 'storm_outlet', 'sewer');
   await answerRest(page);
   await page.fill('#mech-utility_services_m', '12; abc');
@@ -218,6 +228,7 @@ test('plumbing quantities: an unreadable list is reported, not dropped (N7)', as
   await page.fill('#mech-utility_services_m', '1,500; 12');
   await continueStep(page, 'Who is involved?');
   await fillApplicant(page);
+  await answer(page, 'homeowner_doing_own_work', 'no');
   // Not a homeowner doing the work: the plumbing contractor and their TQ number are required.
   await page.fill('#contractor-name', 'North Shore Plumbing');
   await page.fill('#contractor-trade', 'TQ-88231');

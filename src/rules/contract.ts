@@ -14,6 +14,7 @@
  */
 
 import { evaluateRules } from './evaluate';
+import type { ExistingBuilding, TradeWhere } from './derive';
 import { buildApplicationPackage } from './package';
 import { completeness, pdfSignature, validateUploadFile } from './upload';
 
@@ -49,7 +50,10 @@ export const BUILDING_TYPES: readonly BuildingType[] = [
   'sfd', 'duplex', 'coach_house', 'multi_family', 'commercial', 'institutional', 'industrial', 'accessory',
 ];
 
-/** `ans.work`. One primary scope per application. */
+/**
+ * `ans.work`: the primary scope. Further scopes of the same building permit go in
+ * `ans.additional_works` (S01 A31 lets the applicant tick several; applicant review C2).
+ */
 export type WorkType =
   | 'new'
   | 'addition'
@@ -110,6 +114,61 @@ export type DemolitionStructure =
   | 'accessory'
   | 'retaining_wall'
   | 'other';
+/**
+ * What the electrical work includes (S46 J7, "service / scope"; workflow audit
+ * M10). One multi-select replaces the separate heat pump / EV / service
+ * questions; the yes/no answers the rules read are derived from it (§2.2).
+ */
+export type ElScope =
+  | 'main_service'
+  | 'service_relocation'
+  | 'temporary_service'
+  | 'heat_pump'
+  | 'air_conditioner'
+  | 'generator'
+  | 'ev_charger'
+  | 'low_voltage'
+  | 'wiring';
+export const EL_SCOPES: readonly ElScope[] = [
+  'main_service', 'service_relocation', 'temporary_service', 'heat_pump', 'air_conditioner', 'generator', 'ev_charger', 'low_voltage', 'wiring',
+];
+/**
+ * What the plumbing, drainage and hot water heating work includes (S51
+ * sections; workflow audit M8). The yes/no answers the rules read are derived
+ * from it (§2.2).
+ */
+export type MechScope =
+  | 'fixtures'
+  | 'repipe'
+  | 'drainage'
+  | 'water_service'
+  | 'hydronic'
+  | 'geothermal'
+  | 'lawn_sprinkler'
+  | 'grease_interceptor'
+  /** Pool, spa or hot tub supply and drainage (S51; F-PL-4). Sets `mech.pool_hot_tub` (applicant walkthrough 2, n14). */
+  | 'pool_hot_tub';
+export const MECH_SCOPES: readonly MechScope[] = [
+  'fixtures', 'repipe', 'drainage', 'water_service', 'hydronic', 'geothermal', 'lawn_sprinkler', 'grease_interceptor', 'pool_hot_tub',
+];
+/** Trade work inside a building-permit project (`ans.trade_work`; applicant review M7). */
+export type TradeWork = 'electrical' | 'plumbing' | 'sprinklers';
+export const TRADE_WORKS: readonly TradeWork[] = ['electrical', 'plumbing', 'sprinklers'];
+/** Who builds a new home (`ans.home_warranty_route`; BP-ALL-016). */
+export type HomeWarrantyRoute = 'licensed_builder' | 'owner_builder' | 'exempt' | 'unknown';
+/** Pool type (`ans.pool_type`). */
+export type PoolType = 'in_ground' | 'above_ground' | 'hot_tub';
+/** Where a value shown as "From District records" ended up (workflow audit m8). */
+export interface RecordSource {
+  field: QuestionField;
+  /** The value the District records suggest. */
+  record: string;
+  /** The value in the application. */
+  value: string;
+  /** records = taken from the records; confirmed = applicant ticked "Yes, that's right"; changed = applicant chose another value. */
+  source: 'records' | 'confirmed' | 'changed';
+}
+
 /** Energy compliance route for new Part 9 buildings (BP-SFD-014 / BP-SFD-015) (engineer-added). */
 export type EnergyPath = 'step_code' | 'passive_house';
 /** Solar installation type (BP-SOL-002/003) (engineer-added). */
@@ -216,6 +275,10 @@ export interface Contractor extends Person {
   inter_municipal_issuer?: 'cnv' | 'dnv';
   /** Electrical contractor licence # (S46) or plumbing/sprinkler TQ# (S51). */
   trade_licence?: string;
+  /** Field Safety Representative name, registration number and class (S46 J6; EL-001). */
+  fsr_name?: string;
+  fsr_number?: string;
+  fsr_class?: string;
 }
 
 /** Plumbing, drainage, hot water and sprinkler quantities from S51 (fee inputs). All optional. */
@@ -251,7 +314,19 @@ export interface Answers {
   permit?: PermitType;
   building_type?: BuildingType;
   work?: WorkType;
+  /**
+   * Other types of work in the same building permit (S01 A31 multi-select; applicant review C2), e.g. a
+   * pool with a deck, or a suite with an addition. Only combinations `combinableWork` allows are read;
+   * requirements are the union of each work's requirements (RULES-CONTRACT.md §2.5). Building permits only.
+   */
+  additional_works?: WorkType[];
   description?: string;
+  /**
+   * The generated summary the applicant's edited `description` was based on (applicant review M11). When
+   * the summary written from the current answers differs, the form warns that the description may be out
+   * of date. Not used by any rule. (engineer-added, UI)
+   */
+  description_basis?: string;
   applicant_role?: ApplicantRole;
   applicant?: Person;
   owners?: Owner[];
@@ -276,6 +351,54 @@ export interface Answers {
   mydistrict_access_code?: string;
   /** `ans.construction_value` in dollars. */
   construction_value?: number;
+  /**
+   * Applicant's notes for staff ("Anything else staff should know?"), shown
+   * after the generated summary of work. Not used by any rule. (engineer-added, UI)
+   */
+  notes?: string;
+  /**
+   * Trade permits: "Where is the work?" (workflow audit Table D). The form maps
+   * it onto `work` (existing building → alteration_interior, new building →
+   * new, service only → no work), so RENO and EL-011 read it. Not read by any
+   * rule directly. (engineer-added, UI)
+   */
+  trade_where?: TradeWhere;
+  /** The contractor is the applicant (contractor details copied from the applicant). Not used by any rule. (engineer-added, UI) */
+  contractor_is_applicant?: boolean;
+  /** Owner 1 is the applicant (an owner applying; applicant review M3). Not used by any rule. (engineer-added, UI) */
+  owner_is_applicant?: boolean;
+  /** The architect or designer is the applicant (applicant review M3). Not used by any rule. (engineer-added, UI) */
+  designer_is_applicant?: boolean;
+  /**
+   * Trade permit in a new building under construction: the building permit number, if issued
+   * (applicant review M13; S46/S51 ask for the construction address and description). Not used by any
+   * rule. (engineer-added)
+   */
+  related_bp_number?: string;
+  /**
+   * Trade permit in an existing building: will the work open walls, ceilings or floors or remove
+   * building materials? This is what makes trade work "renovation work" for the hazmat survey (EL-011,
+   * applicant review M6). 'no' = no survey; 'yes' / 'unknown' = survey, flagged Q-HAZ-2. (engineer-added)
+   */
+  trade_opens_building?: YesNoUnknown;
+  /**
+   * Building permit for work on an existing building: the trade work it includes, each of which needs its
+   * own District permit (BP-TI-004, MECH-001, EL-001, SPR-001; applicant review M7). An empty list = none.
+   * (engineer-added)
+   */
+  trade_work?: TradeWork[];
+  /**
+   * Who builds the new home (Homeowner Protection Act; BP-ALL-016; applicant review M8). Replaces the
+   * yes/no `residential_hpa_applies` (still read when this is absent). (engineer-added)
+   */
+  home_warranty_route?: HomeWarrantyRoute;
+  /** Deck: height of the deck floor above the ground (m) and area (m²) (applicant review M9). Not used by any rule. (engineer-added) */
+  deck_height_m?: number;
+  deck_area_m2?: number;
+  /** Pool: type (applicant review M9). Not used by any rule. (engineer-added) */
+  pool_type?: PoolType;
+  /** Values pre-filled from District records and what became of them (workflow audit m8). Not used by any rule. (engineer-added, UI) */
+  record_sources?: RecordSource[];
 
   // ---- ownership (BP-ALL-003) ----
   owner_is_corporation?: YesNoUnknown;
@@ -286,6 +409,11 @@ export interface Answers {
   occupancy_classes?: OccupancyClass[];
   business_name?: string;
   operation_type?: string;
+  /**
+   * Unit or suite the work is in, when the building has several (S32 address; S46/S51 construction
+   * address). Pre-filled from `parcel.unit`. Not read by any rule (applicant walkthrough 2, P4-1, n14). (engineer-added)
+   */
+  unit_number?: string;
   demolish_existing?: YesNoUnknown;
   /** (engineer-added name for the S02 structure-type field.) */
   demolition_structure?: DemolitionStructure;
@@ -309,6 +437,12 @@ export interface Answers {
   change_of_use?: YesNoUnknown;
   /** Part 9 building with common egress systems and firewalls (engineer-added; BP-MFC-006, BP-TI-008). */
   common_egress_firewalls?: YesNoUnknown;
+  /**
+   * Work inside one strata unit: does it change exits, corridor walls or the fire separations between the
+   * unit and the rest of the building? Gates BP-MFC-006 / BP-TI-008 for one unit (applicant walkthrough 2,
+   * P2-1). (engineer-added)
+   */
+  unit_affects_fire_separations?: YesNoUnknown;
   /** Water-penetration repair to a multi-family residential building (engineer-added; F-BP-R2). */
   water_penetration_repair?: YesNoUnknown;
   /** Awning or canopy over public property (engineer-added; BP-MFC-020). */
@@ -318,6 +452,21 @@ export interface Answers {
    * no metal cladding, no Low-E glass, no below-grade floor, < 5,000 m², < 12 m) (engineer-added).
    */
   radio_exempt_wood_frame?: YesNoUnknown;
+  /**
+   * What stands on the lot (engineer-added; workflow audit C6). Pre-filled from
+   * the parcel record (src/rules/derive.ts), changeable by the applicant. When
+   * absent the rules derive it from the parcel. 'none' hides the existing-
+   * building questions (`built_pre_1990`, `demolish_existing`, `hazmat_acknowledged`).
+   */
+  existing_building?: ExistingBuilding;
+  /**
+   * The work is all inside the building: no change to the outside, the lot or
+   * the floor area (engineer-added; workflow audit M12). Asked for interior-type
+   * building-permit work; 'yes' skips the site, tree, creek and variance
+   * questions (flagged for staff, warning `interior-only-work`); 'no' or
+   * 'unknown' asks them.
+   */
+  interior_only?: YesNoUnknown;
   /** Built before 1990, asked only when `parcel.year_built` is null (S01 p.1). (engineer-added name) */
   built_pre_1990?: YesNoUnknown;
   /** S32 p.1 hazmat acknowledgement checkbox. */
@@ -399,8 +548,19 @@ export interface Answers {
   solar_hot_water?: YesNoUnknown;
 
   // ---- electrical (EL) ----
+  /** What the electrical work includes (S46 J7). When present, the five EL yes/no answers below are derived from it (§2.2). (engineer-added) */
+  el_scope?: ElScope[];
+  /** Main or temporary service: overhead or underground (S46 J7). (engineer-added) */
+  el_service_type?: 'overhead' | 'underground';
+  /** "Is this an estimate only?" for the electrical value (S46 J8). (engineer-added) */
+  electrical_value_estimate?: YesNoUnknown;
   heat_pump_generator_ac_ev?: YesNoUnknown;
   ev_charger?: YesNoUnknown;
+  /**
+   * Will any heat pump, air conditioner, generator or EV charger equipment be outdoors? EL-004 site plan:
+   * 'yes' or unanswered = firm; 'no' (all indoors) = flagged; 'unknown' = flagged (applicant walkthrough 2, P1-1). (engineer-added)
+   */
+  equipment_outdoors?: YesNoUnknown;
   is_heat_pump_only?: YesNoUnknown;
   /** New or relocated electrical service (EL-008). (engineer-added) */
   el_new_or_relocated_service?: YesNoUnknown;
@@ -413,6 +573,8 @@ export interface Answers {
   contractor_business_licence?: string;
 
   // ---- mechanical / sprinkler ----
+  /** What the plumbing work includes (S51). When present, the MECH yes/no answers are derived from it (§2.2). (engineer-added) */
+  mech_scope?: MechScope[];
   /** Radiant hot water (hydronic) heating (MECH-004). (engineer-added) */
   hydronic_heating?: YesNoUnknown;
   geothermal?: Geothermal;
@@ -464,10 +626,18 @@ export interface Traceable {
   unsureAnswers: QuestionField[];
   /** Source citations, e.g. ["S01 p.2 §3(a)", "S05 s.11.4(d)"]. Non-empty for documents, prerequisites and fees. */
   sourceRefs: string[];
+  /**
+   * Plain-language reasons staff must confirm the item (applicant review M1, M6), e.g. "The work is
+   * inside one unit". Present only when `staffToConfirm` is true and a flagged branch gave a reason.
+   */
+  staffNotes?: string[];
 }
 
-/** When a document is due. */
-export type DocumentWhen = 'application' | 'beforeIssuance' | 'beforeInspection';
+/**
+ * When a document is due. `generated`: the online form writes this document from the answers and puts
+ * it in the package (the District application forms, applicant review C1); nothing to upload.
+ */
+export type DocumentWhen = 'application' | 'beforeIssuance' | 'beforeInspection' | 'generated';
 
 export type DepartmentId = 'permits_inspections' | 'planning' | 'land_development' | 'environment' | 'fire';
 
@@ -549,6 +719,7 @@ export const DOCUMENT_IDS = [
   'traffic-control-signage-plan',
   'works-services-agreement',
   'tree-management-plan',
+  'arborist-report',
   'bc-building-code-checklist',
   'part9-step-code-dvr',
   'ti-drawings',
@@ -765,6 +936,13 @@ export const WARNING_IDS = [
   'rock-removal-limits',
   'rock-volume-cap',
   'soil-minor-works',
+  'not-zoned-jurisdiction',
+  'building-differs-from-records',
+  'work-conflicts-with-parcel',
+  'zone-mismatch',
+  'work-type-mismatch',
+  'interior-only-work',
+  'homeowner-permit-check',
 ] as const;
 export type WarningId = (typeof WARNING_IDS)[number];
 
@@ -900,8 +1078,13 @@ export interface UploadedFile extends FileLike {
 
 export interface CompletenessResult {
   ok: boolean;
-  /** Documents with when = 'application' that have no valid upload. */
+  /** Documents with when = 'application', not staffToConfirm, that have no valid upload. These block the package. */
   missing: DocumentItem[];
+  /**
+   * Documents with when = 'application' and staffToConfirm that have no valid upload (applicant
+   * walkthrough 2, P2-1). Staff may ask for them; they never block the package and never make `ok` false.
+   */
+  pendingStaffConfirmation: DocumentItem[];
   /** Uploads whose requirementId is not in evaluation.documents. */
   unexpected: UploadedFile[];
   /** Validation failures, keyed by file. */
@@ -912,7 +1095,7 @@ export interface CompletenessResult {
   tooManyFiles: DocumentId[];
 }
 
-/** Presence check: every 'application' document has at least one valid upload. */
+/** Presence check: every 'application' document not flagged "Staff to confirm" has at least one valid upload. */
 export function checkCompleteness(evaluation: Evaluation, uploads: UploadedFile[]): CompletenessResult {
   return completeness(evaluation, uploads);
 }
@@ -972,9 +1155,26 @@ export interface PackageManifest {
   uploads: ManifestUpload[];
   /** Ids of 'application' documents with no valid upload (empty when complete). */
   missingDocuments: DocumentId[];
+  /** Ids of 'Staff to confirm' application documents not uploaded: staff may ask for them. They do not affect `complete`. */
+  pendingStaffConfirmation: DocumentId[];
   complete: boolean;
   /** The signed declaration, or null when the state had none. */
   declaration: { truthful: boolean; signature: string; signedAt: string } | null;
+  /**
+   * The District application forms written from the answers (documents with `when: 'generated'`,
+   * applicant review C1): one HTML page each, under `forms/` in the zip.
+   */
+  generatedForms: GeneratedForm[];
+}
+
+export interface GeneratedForm {
+  /** The document it stands for, e.g. 'application-form'. */
+  requirementId: DocumentId;
+  /** District form it replaces, e.g. "S01". */
+  formCode: string;
+  title: string;
+  /** Path in the zip, e.g. "forms/S01-building-permit-application.html". */
+  path: string;
 }
 
 export type PackageResult =
@@ -982,7 +1182,7 @@ export type PackageResult =
       ok: true;
       /** e.g. "dwv-permit-application-22-glenmore-drive-2026-12-06.zip" */
       fileName: string;
-      /** The zip: manifest.json, summary.html, uploads/<requirementId>/<nn>-<safe name>.pdf */
+      /** The zip: manifest.json, summary.html, forms/<form>.html, uploads/<requirementId>/<nn>-<safe name>.pdf */
       zip: Uint8Array;
       manifest: PackageManifest;
       /** Standalone printable HTML (inline CSS, no scripts, no external requests). */

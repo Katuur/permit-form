@@ -163,7 +163,7 @@ describe('questions (§10): applicability and answered flag', () => {
       asks('building_type', { answered: true }),
       asks('energy_path', { rows: ['BP-SFD-014'] }),
       asks('includes_secondary_suite'),
-      asks('residential_hpa_applies'),
+      asks('home_warranty_route'), notAsks('residential_hpa_applies'), // M8: who builds the home replaces the yes/no question
       asks('storeys'), asks('building_floor_area_m2'),
       notAsks('code_part'), notAsks('occupancy_classes'), notAsks('water_penetration_repair'), notAsks('solar_type'),
       notAsks('new_sprinkler_system'), notAsks('hydronic_heating'));

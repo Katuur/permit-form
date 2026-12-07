@@ -239,6 +239,7 @@ textarea { min-height: 110px; resize: vertical; }
 .pill { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .02em; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2); background: var(--surface); vertical-align: middle; }
 .pill.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
 .pill.good { color: var(--good); border-color: var(--good); background: var(--good-soft); }
+.pill.staff { color: var(--info); border-color: var(--info); background: var(--info-soft); }
 .tt { position: relative; display: inline-block; }
 .badge.staff { position: relative; font: inherit; font-size: 13px; font-weight: 700; color: var(--info); background: var(--info-soft); border: 1px solid var(--info); border-radius: 999px; padding: 1px 10px; min-height: 26px; cursor: pointer; }
 /* 44 px tall hit area around the 26 px badge (WCAG 2.5.5 recommendation). */
@@ -365,3 +366,12 @@ table.fees .num { text-align: right; white-space: nowrap; }
   .download { border: 2px solid CanvasText; }
 }
 @media print { .rail-col, .aside, .test-banner, .nav, .top-art, .card-progress { display: none; } .shell { display: block; } .top { background: none; color: #000; } .download { background: none; color: #000; } }
+
+/* What District records say (workflow audit): the value, where it came from, and a Change control. */
+.f.record { margin-bottom: 10px; gap: 4px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; background: var(--accent-soft); }
+.f.record > p { margin: 0; }
+.f.record .recval b { font-size: 16px; }
+.f.record .btn.link { padding-left: 0; }
+.f.record.invalid { border-color: var(--bad); }
+.morelink { margin: 6px 0 0; }
+.recnote { margin: 2px 0 6px; }

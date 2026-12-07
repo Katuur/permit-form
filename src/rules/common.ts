@@ -3,7 +3,7 @@
  * RULES-CONTRACT.md §13.1). Application form and hazmat rows from other areas
  * that produce the same documents live in their own modules.
  */
-import { and, bool, or, type Ctx, type Out } from './engine';
+import { and, bool, homeWarrantyRoute, or, type Ctx, type Field, type Out } from './engine';
 import type { RuleModule } from './module';
 
 const DP_PREREQS = ['PRE-WF', 'PRE-FS', 'PRE-ENV', 'PRE-CH', 'PRE-DUP', 'PRE-FC', 'PRE-HER-LC', 'PRE-UL', 'PRE-DVP'] as const;
@@ -16,6 +16,11 @@ export const common: RuleModule = {
 
   documents(c: Ctx, out: Out) {
     const bpApp = c.isBP && !c.work('demolition_only');
+
+    // BP-ALL-024 (applicant walkthrough 2, P3-2): each protected tree to be cut needs a tree cutting permit
+    // "with an ISA-certified arborist report (contents in s.8.2)". Multi-family and commercial projects get
+    // the Tree Management Plan and arborist report of BP-MFC-046 instead (mfc-ti.ts).
+    out.doc('arborist-report', 'BP-ALL-024', and(c.isBP || c.isDEMO, !c.MFC, c.yes('protected_trees_to_cut')));
 
     // §4.1 application form: BP-ALL-001 always, plus the area rows.
     if (bpApp) {
@@ -68,8 +73,11 @@ export const common: RuleModule = {
     out.doc('alternative-solution', 'BP-ALL-015', alt, { q: ['Q-AS-1'] });
     out.doc('alternative-solution-completion', 'BP-ALL-029', alt);
 
-    // BP-ALL-016 home warranty ("BP-SS?" in the matrix → flag for suites).
-    out.doc('home-warranty', 'BP-ALL-016', and(c.isBP, c.yes('residential_hpa_applies')), c.SS ? { flag: true } : {});
+    // BP-ALL-016 home warranty, owner-builder authorization or proof of exemption ("BP-SS?" in the
+    // matrix → flag for suites; applicant review M8: every route keeps a document).
+    const hpa = homeWarrantyRoute(c.A);
+    const hpaUnsure: Field[] = hpa === 'unknown' ? [c.A.home_warranty_route !== undefined ? 'home_warranty_route' : 'residential_hpa_applies'] : [];
+    out.doc('home-warranty', 'BP-ALL-016', and(c.isBP, hpa !== null, hpaUnsure), c.SS ? { flag: true } : {});
 
     // BP-ALL-019 hazmat survey and clearance for renovation of a pre-1990 building.
     const hz = and(c.isBP, c.RENO, c.pre1990);
@@ -77,7 +85,12 @@ export const common: RuleModule = {
     out.doc('hazmat-clearance-letter', 'BP-ALL-019', hz);
 
     // BP-ALL-026 construction fire safety plan (DEMO side in demolition.ts).
-    out.doc('construction-fire-safety-plan', 'BP-ALL-026', bool(bpApp), c.MFC_NEW_ADD ? {} : { q: ['Q-FIRE-2'] });
+    out.doc('construction-fire-safety-plan', 'BP-ALL-026', bool(bpApp), c.MFC_NEW_ADD ? {} : {
+      q: ['Q-FIRE-2'],
+      note: c.MFC_TI
+        ? "The bylaw asks for a plan for all construction, but the District's checklist for tenant improvements and interior alterations does not list it. Staff will confirm."
+        : 'The bylaw asks for a plan for all construction; staff will confirm whether they need one for this project.',
+    });
 
     // BP-ALL-028 hazmat commitment letter (S35).
     out.doc(

@@ -4,9 +4,12 @@
  */
 import type { CompletenessResult, Evaluation, QuestionField, UploadedFile } from '../rules/contract';
 import { MAX_FILES_PER_REQUIREMENT, checkCompleteness } from '../rules/contract';
-import { FIELD_SPECS, MECH_FIELDS, STEPS, isUnsureFollowUp, specFor, specIn, type StepId } from './fields';
+import { allowedRoles } from '../rules/derive';
+import { FIELD_SPECS, MECH_FIELDS, MECH_REQUIRED, STEPS, isUnsureFollowUp, mechRequiredKeys, shownQuestions, specFor, specIn, type StepId } from './fields';
 import { contactNeeds } from './contacts';
-import type { Compiled, Draft } from './state';
+import { ROLE_LABELS } from './labels';
+import { applyHigh, suggestions } from './prefill';
+import { ownerIsApplicant, type Compiled, type Draft } from './state';
 
 export interface Problem {
   key: string;
@@ -37,18 +40,21 @@ function phoneOk(s: string | undefined): boolean {
 function questionProblems(step: StepId, d: Draft, ev: Evaluation): Problem[] {
   const out: Problem[] = [];
   const order = Object.keys(FIELD_SPECS) as QuestionField[];
-  const asked = ev.questions.map((q) => q.field).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  // What the application uses: the applicant's answers, with high-confidence District-record values filled in.
+  const sugg = suggestions(d.parcel, d.values);
+  const values = applyHigh(d.values, sugg);
+  const asked = shownQuestions(ev, values).map((q) => q.field).sort((a, b) => order.indexOf(a) - order.indexOf(b));
   for (const field of asked) {
-    const spec = specIn(field, d.values);
+    const spec = specIn(field, values);
     if (spec.step !== step || spec.kind === 'handled') continue;
-    const val = d.values[field];
+    const val = values[field];
     const target = questionTarget(field);
     const label = spec.label ?? ev.questions.find((q) => q.field === field)?.prompt ?? field;
     // Error messages are instructions ("Enter …", "Answer: …"), not "Question?: choose an answer".
     const name = label.replace(/\s*\([^)]*\)\s*$/, '');
     const example = spec.unit === '$' ? ' in dollars, for example 250000' : spec.integer ? ', for example 2' : spec.unit ? ` in ${spec.unit}, for example 12` : '';
     if (spec.kind === 'number') {
-      const optional = spec.optional || isUnsureFollowUp(field, d.values);
+      const optional = spec.optional || isUnsureFollowUp(field, values);
       if (d.badNumbers[field] !== undefined) {
         const how = /^how many/i.test(name);
         const kind = spec.integer ? 'a whole number' : 'a number';
@@ -60,13 +66,16 @@ function questionProblems(step: StepId, d: Draft, ev: Evaluation): Problem[] {
       }
       continue;
     }
-    if (spec.optional) continue;
+    // The plumbing quantities are checked one by one in validateStep (mechRequiredKeys).
+    if (spec.optional || spec.kind === 'mech') continue;
     if (spec.kind === 'check') {
       if (val !== true) out.push({ key: field, target, message: 'Tick the box to confirm you will send the hazardous materials survey.' });
     } else if (spec.kind === 'multi') {
       if (!Array.isArray(val) || val.length === 0) out.push({ key: field, target, message: `Choose at least one answer: ${label}` });
     } else if (val === undefined || val === '') {
-      out.push({ key: field, target, message: spec.kind === 'text' ? `Enter an answer: ${label}` : `Answer: ${label}` });
+      // m2: a District-record value is already showing and only needs "Yes, that's right".
+      const shown = sugg[field]?.confidence === 'medium' && !d.expanded.includes(field);
+      out.push({ key: field, target, message: shown ? `Confirm or change: ${label}` : spec.kind === 'text' ? `Enter an answer: ${label}` : `Answer: ${label}` });
     }
   }
   return out;
@@ -105,16 +114,33 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
   }
 
   if (step === 'people') {
+    // Who is applying (moved here from the Project step, workflow audit M16) and whether they may (Table F).
+    const ans = compiled.answers;
+    if (!v.applicant_role) push('applicant_role', 'applicant_role-0', 'Choose who is applying.');
+    else if (!allowedRoles(ans.permit, ans.building_type, ans.work).includes(v.applicant_role)) {
+      push(
+        v.applicant_role === 'tenant' ? 'tenant-role' : 'applicant_role',
+        'applicant_role-0',
+        v.applicant_role === 'tenant'
+          ? 'A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building or the work on the Permit and work step.'
+          : `A ${ROLE_LABELS[v.applicant_role].toLowerCase()} cannot apply for this permit. Choose who is applying.`,
+      );
+    }
+    out.push(...questionProblems('people', d, ev));
     const a = v.applicant ?? { name: '' };
     if (!a.name?.trim()) push('applicant-name', 'applicant-name', "Enter the applicant's full name.");
     if (!a.email?.trim()) push('applicant-email', 'applicant-email', 'Enter an email address for the applicant.');
     else if (!EMAIL_RE.test(a.email.trim())) push('applicant-email', 'applicant-email', 'Check the applicant email. It should look like name@example.com.');
     if (!phoneOk(a.phone) && !phoneOk(a.cell)) push('applicant-phone', 'applicant-phone', 'Enter at least one phone number for the applicant (phone or cell).');
     if (v.applicant_role && v.applicant_role !== 'owner' && !a.address?.trim()) {
-      push('applicant-address', 'applicant-address', "Enter the applicant's mailing address. The Registered Owner's Authorization Letter needs it.");
+      const auth = ev.documents.some((x) => x.id === 'owner-authorization');
+      push('applicant-address', 'applicant-address', auth ? "Enter the applicant's mailing address. The Registered Owner's Authorization Letter needs it." : "Enter the applicant's mailing address.");
     }
-    if (!d.owners.some((o) => o.name.trim())) push('owner-0-name', 'owner-0-name', 'Enter the name of at least one registered owner.');
+    // M3: an owner applying is owner 1, so their name is checked as the applicant's.
+    const ownerMe = ownerIsApplicant(v);
+    if (!ownerMe && !(compiled.answers.owners ?? []).some((o) => o.name.trim())) push('owner-0-name', 'owner-0-name', 'Enter the name of at least one registered owner.');
     d.owners.forEach((o, i) => {
+      if (ownerMe && i === 0) return;
       if (o.email?.trim() && !EMAIL_RE.test(o.email.trim())) push(`owner-${i}-email`, `owner-${i}-email`, `Check the email for owner ${i + 1}.`);
     });
     // Only the contacts this permit and scope ask for (src/ui/contacts.ts).
@@ -128,20 +154,27 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
     for (const [k, need] of blocks) {
       if (!need.shown) continue;
       const label = need.title.toLowerCase();
-      if (need.required && !v[k]?.name?.trim()) {
+      if (need.required && !compiled.answers[k]?.name?.trim()) {
         push(
           `${k}-name`,
           `${k}-name`,
           k === 'contractor' && ['EL', 'MECH'].includes(v.permit ?? '') && v.applicant_role === 'owner'
-            ? `Enter the name of the ${label} doing the work. A homeowner doing their own work can say so on the Project step.`
+            ? `Enter the name of the ${label} doing the work.${ev.questions.some((q) => q.field === 'homeowner_doing_own_work') ? ' A homeowner doing their own work can say so above.' : ''}`
             : `Enter the name of the ${label}.`,
         );
       }
-      const e = v[k]?.email?.trim();
+      // A contact who is the applicant is checked as the applicant (M3).
+      const isMe = (k === 'designer' && compiled.answers.designer_is_applicant) || (k === 'contractor' && compiled.answers.contractor_is_applicant);
+      const e = isMe ? undefined : v[k]?.email?.trim();
       if (e && !EMAIL_RE.test(e)) push(`${k}-email`, `${k}-email`, `Check the email for the ${label}.`);
     }
     if (needs.contractor.shown && needs.contractor.tradeLicenceRequired && needs.contractor.tradeLicence && !v.contractor?.trade_licence?.trim()) {
       push('contractor-trade', 'contractor-trade', `Enter the contractor's ${lowerFirst(needs.contractor.tradeLicence)}.`);
+    }
+    // S46 J6: the Field Safety Representative on an electrical permit.
+    if (v.permit === 'EL' && needs.contractor.shown && needs.contractor.tradeLicenceRequired) {
+      if (!v.contractor?.fsr_name?.trim()) push('fsr-name', 'fsr-name', 'Enter the name of the Field Safety Representative (FSR).');
+      if (!v.contractor?.fsr_number?.trim()) push('fsr-number', 'fsr-number', "Enter the FSR's registration number.");
     }
     for (const pro of needs.professionals) {
       const e = v.professionals?.[pro.discipline]?.email?.trim();
@@ -155,12 +188,6 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
 
   if (step === 'project') {
     if (!v.permit) push('permit', 'permit-0', 'Choose which permit you are applying for.');
-    if (!v.applicant_role) push('applicant_role', 'applicant_role-0', 'Choose who is applying.');
-    if (!v.description?.trim()) push('description', 'description', 'Describe the work in a sentence or two.');
-    // Who is applying is asked here, with the permit, so this rule is checked where both answers are.
-    if (v.applicant_role === 'tenant' && v.permit === 'BP' && v.building_type && !['multi_family', 'commercial', 'institutional', 'industrial'].includes(v.building_type) && v.work !== 'tenant_improvement') {
-      push('tenant-role', 'applicant_role-0', 'A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building type below.');
-    }
     out.push(...questionProblems('project', d, ev));
     const stop = ev.warnings.find((w) => w.severity === 'stop');
     if (stop) push(`stop-${stop.id}`, `warn-${stop.id}`, stop.message);
@@ -168,6 +195,15 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
 
   if (step === 'scope') {
     out.push(...questionProblems('scope', d, ev));
+    if (compiled.answers.permit && !compiled.answers.description?.trim()) push('description', 'description', 'Describe the work in a sentence or two.');
+    // Fee inputs for the parts of the plumbing work that were ticked (so the fee can be estimated).
+    const ans = compiled.answers;
+    if (ans.permit === 'MECH' && ans.mech_scope && ev.questions.some((q) => q.field === 'mech')) {
+      const m = ans.mech ?? {};
+      for (const key of mechRequiredKeys(ans)) {
+        if ((m as Record<string, unknown>)[key] === undefined && d.badNumbers[`mech.${key}`] === undefined) push(`mech.${key}`, `mech-${key}`, MECH_REQUIRED[key]!.message);
+      }
+    }
     if (ev.questions.some((q) => q.field === 'mech')) {
       for (const mf of MECH_FIELDS) {
         if (d.badNumbers[`mech.${mf.key}`] === undefined) continue;

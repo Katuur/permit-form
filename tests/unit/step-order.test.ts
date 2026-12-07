@@ -47,14 +47,14 @@ describe('drafts saved under the old step order still load on the same step', ()
     expect(STEPS[d!.step]!.id).toBe('scope');
   });
 
-  it('a version-1 draft from localStorage keeps its answers; a saved draft is version 2 and is not mapped again', () => {
+  it('a version-1 draft from localStorage keeps its answers; a saved draft is the current version and is not mapped again', () => {
     const v1 = JSON.stringify({ version: 1, step: 1, values: { permit: 'EL', applicant_role: 'owner', applicant: { name: 'Robin' } }, attempted: [1] });
     const d = loadDraft({ getItem: () => v1 });
     expect(STEPS[d.step]!.id).toBe('people');
     expect(d.values.permit).toBe('EL');
     let stored = '';
     saveDraft({ setItem: (_k, v) => (stored = v) }, d);
-    expect(JSON.parse(stored).version).toBe(2);
+    expect(JSON.parse(stored).version).toBe(DRAFT_VERSION);
     const again = loadDraft({ getItem: () => stored });
     expect(STEPS[again.step]!.id).toBe('people');
     expect(again.attempted.map((i) => STEPS[i]!.id)).toEqual(['people']);
@@ -132,8 +132,12 @@ describe('contacts step validation and the application', () => {
 
   it('electrical permit: the contractor name and licence are required on the contacts step', () => {
     const d = base({ permit: 'EL', building_type: 'sfd', applicant_role: 'contractor', description: 'Panel' });
-    expect(problems('people', d)).toEqual(expect.arrayContaining(['contractor-name', 'contractor-trade']));
-    d.values.contractor = { name: 'Sparks Ltd.', trade_licence: 'EC-1234' };
+    // Applicant walkthrough M3: a contractor applying is the contractor by default, so the name comes from the applicant.
+    expect(problems('people', d)).toEqual(expect.arrayContaining(['contractor-trade', 'fsr-name', 'fsr-number']));
+    expect(problems('people', d)).not.toContain('contractor-name');
+    d.values.contractor_is_applicant = false;
+    expect(problems('people', d)).toContain('contractor-name');
+    d.values.contractor = { name: 'Sparks Ltd.', trade_licence: 'EC-1234', fsr_name: 'Fran FSR', fsr_number: 'FSR-77' };
     expect(problems('people', d)).toEqual([]);
   });
 
@@ -177,13 +181,14 @@ describe('contacts step validation and the application', () => {
     expect(problems('people', d)).toContain('pro-structural-email');
   });
 
-  it('the role is asked on the Project step, with the tenant rule next to it', () => {
-    const d = base({ permit: 'BP', building_type: 'sfd', work: 'deck', description: 'Deck' });
-    expect(problems('project', d)).toContain('applicant_role');
-    expect(problems('people', d)).not.toContain('applicant_role');
+  // Workflow audit M16: who is applying is about people, so it is asked on the contacts step (with the tenant rule, Table F).
+  it('the role is asked on the contacts step, with the tenant rule next to it', () => {
+    const d = base({ permit: 'BP', building_type: 'sfd', work: 'deck' });
+    expect(problems('people', d)).toContain('applicant_role');
+    expect(problems('project', d)).not.toContain('applicant_role');
     d.values.applicant_role = 'tenant';
-    expect(problems('project', d)).toContain('tenant-role');
+    expect(problems('people', d)).toContain('tenant-role');
     d.values.building_type = 'commercial';
-    expect(problems('project', d)).not.toContain('tenant-role');
+    expect(problems('people', d)).not.toContain('tenant-role');
   });
 });

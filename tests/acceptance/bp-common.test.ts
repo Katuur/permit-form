@@ -11,7 +11,8 @@ import {
 describe('BP-ALL-001 application form', () => {
   it('[+BP-ALL-001] new SFD: application form, primary BP permit and F-BP-2 cite the row', () =>
     expectEv(P, SFD_NEW,
-      hasDoc('application-form', { when: 'application', permit: 'BP', department: 'permits_inspections', flag: false, rows: ['BP-ALL-001'] }),
+      // Applicant review C1: the online form writes the District form into the package (`when: 'generated'`), flagged because the District may still ask for its signed paper form.
+      hasDoc('application-form', { when: 'generated', permit: 'BP', department: 'permits_inspections', flag: true, rows: ['BP-ALL-001'] }),
       hasPermit('BP', { role: 'primary', issuer: 'district', rows: ['BP-ALL-001'] }),
       hasFee('F-BP-2', { rows: ['F-BP-2', 'BP-ALL-001'] }),
     ));
