@@ -36,11 +36,12 @@ test('owner report: 2586 Nelson Avenue + Electrical permit → house pre-filled,
   await radio(page, 'q-building_type', 'sfd');
 
   await answer(page, 'trade_where', 'existing_building');
-  await answer(page, 'electrical_value', '12000');
   await answerRest(page);
   await continueStep(page, 'Tell us about the work');
   // M8/M9: one list of electrical work; the EV charger is asked once.
   await page.locator('#qf-el_scope input[value="ev_charger"]').check();
+  // Applicant walkthrough m1: the value is asked after the scope.
+  await answer(page, 'electrical_value', '12000');
   await page.locator('#qf-el_scope input[value="heat_pump"]').check();
   await expect(page.locator('#qf-ev_charger')).toHaveCount(0);
   await expect(page.locator('#qf-heat_pump_generator_ac_ev')).toHaveCount(0);
@@ -78,7 +79,8 @@ test('strata unit: interior-only work skips the site questions; other work asks 
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'BP', 'owner');
   await answer(page, 'work', 'alteration_interior');
-  await answer(page, 'interior_only', 'yes');
+  // Applicant walkthrough M10: "interior only" is the work type itself, so it is not asked again.
+  await expect(page.locator('#qf-interior_only')).toHaveCount(0);
   await answer(page, 'construction_value', '40000');
   await answerRest(page);
   await continueStep(page, 'Tell us about the work');
@@ -87,7 +89,9 @@ test('strata unit: interior-only work skips the site questions; other work asks 
   await expect(page.locator('#warn-interior-only-work')).toBeVisible();
 
   // "Not sure" keeps the stricter reading: the site questions come back.
+  // A repair can be inside or outside, so it is asked.
   await page.locator('#rail-project').click();
+  await answer(page, 'work', 'repair');
   await answer(page, 'interior_only', 'unknown');
   await page.locator('#rail-scope').click();
   await expect(page.locator('#qf-variance')).toBeVisible();

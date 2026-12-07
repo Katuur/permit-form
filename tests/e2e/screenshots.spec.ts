@@ -42,6 +42,7 @@ test('key screens: property card, contacts, documents, review', async ({ page },
   await answer(page, 'rock_removal', 'none');
   await answer(page, 'energy_path', 'step_code');
   await answer(page, 'storm_outlet', 'sewer');
+  await answer(page, 'home_warranty_route', 'licensed_builder');
   if (await page.locator('#qf-geothermal').count()) await answer(page, 'geothermal', 'none');
   await answerRest(page);
   // The description is written from the answers at the end of the step (workflow audit C4).

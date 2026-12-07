@@ -483,8 +483,9 @@ export class App {
     } else if (t.dataset.mech) {
       this.updateMech(t);
     } else return;
-    // m8: a choice can fix or add problems (e.g. who is applying), so the error summary shown is refreshed.
-    if (this.summary?.step === this.draft.step) {
+    // m8: who is applying changes which contacts and checks the step has, so the error summary is
+    // refreshed then. Other answers keep the frozen summary until the next Continue (A2, N4).
+    if (this.summary?.step === this.draft.step && t.dataset.path === 'values.applicant_role') {
       this.compiled = compile(this.draft);
       this.freezeSummary();
     }

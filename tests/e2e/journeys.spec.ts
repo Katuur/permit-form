@@ -46,6 +46,8 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   await answer(page, 'energy_path', 'step_code');
   await answer(page, 'storm_outlet', 'sewer');
   await answer(page, 'geothermal', 'none');
+  // Applicant walkthrough M8: who builds the new home.
+  await answer(page, 'home_warranty_route', 'licensed_builder');
   await page.locator('#qf-registered_professionals input[value="structural"]').check();
   await answerRest(page);
   // The wildfire development permit appears as an approval needed first.
@@ -64,8 +66,14 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   // Contractor optional for a building permit; the demolition is mentioned.
   await expect(page.locator('#contractor-block .why')).toContainText('recycling and disposal report');
   await expect(page.locator('#contractor-name')).not.toHaveAttribute('aria-required', 'true');
+  // Applicant walkthrough M3: an architect applying is the architect by default.
+  await expect(page.locator('#designer_is_applicant-0')).toBeChecked();
   await continueStep(page, 'Permits and documents');
 
+  // Applicant walkthrough C1: the District form is written from the answers, not uploaded.
+  const form = page.locator('#doc-application-form');
+  await expect(form).toContainText('Included in your package');
+  await expect(form.locator('input[type=file]')).toHaveCount(0);
   await expect(page.locator('#permit-list')).toContainText('Building permit');
   await expect(page.locator('#permit-DEMO')).toBeVisible();
   await expect(page.locator('#pre-PRE-WF')).toContainText('Must be approved before the permit is issued');
@@ -95,6 +103,8 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   expect(entries).toContain('manifest.json');
   expect(entries).toContain('summary.html');
   expect(entries.some((e) => e.startsWith('uploads/title-search/'))).toBe(true);
+  expect(entries).toContain('forms/S01-building-permit-application.html');
+  expect(manifest.answers.designer?.name).toBe('Jordan Tester');
 });
 
 test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI documents', async ({ page }) => {
@@ -214,7 +224,8 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   await page.locator('#q-hazmat_acknowledged').check();
   await answerRest(page);
   await continueStep(page, 'Tell us about the work');
-  await answer(page, 'variance', 'none');
+  // Applicant walkthrough M10: interior-only work does not ask the lot questions.
+  await expect(page.locator('#qf-variance')).toHaveCount(0);
   await answer(page, 'gas_work', 'yes');
   await answerRest(page);
   await continueStep(page, 'Who is involved?');
@@ -223,7 +234,9 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   // Who is applying is asked on the contacts step now (workflow audit M16), with the owner-authorization note.
   await expect(page.locator('#owner-authorization-note')).toContainText("Registered Owner's Authorization Letter");
   await expect(page.locator('#owner-0')).toContainText('corporate search');
-  await page.fill('#contractor-name', 'Jordan Tester');
+  // Applicant walkthrough M3: a contractor applying is the contractor by default.
+  await expect(page.locator('#contractor_is_applicant-0')).toBeChecked();
+  await expect(page.locator('#contractor-me')).toBeVisible();
   await page.fill('#contractor-licence', 'WV-BL-20417');
   await continueStep(page, 'Permits and documents');
 
@@ -240,6 +253,7 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   expect(manifest.answers.owner_is_corporation).toBe('yes');
   expect(manifest.answers.owners?.[0]?.signing_officer).toBe(true);
   expect(manifest.answers.contractor?.business_licence).toBe('WV-BL-20417');
+  expect(manifest.answers.contractor?.name).toBe('Jordan Tester');
   const permits = manifest.evaluation.permits.map((p) => p.id);
   expect(permits).toEqual(expect.arrayContaining(['BP', 'TSBC_GAS']));
   expect(manifest.evaluation.documents.map((d) => d.id)).toContain('corporate-search');
@@ -274,7 +288,8 @@ test('address not found: manual address, no parcel, map questions asked instead'
   await continueStep(page, 'Tell us about the work');
   await expect(page.locator('#qf-wildfire_dpa')).toBeVisible();
   await answer(page, 'wildfire_dpa', 'unknown');
-  await answer(page, 'variance', 'none');
+  // Applicant walkthrough M10: interior-only work does not ask the lot questions.
+  await expect(page.locator('#qf-variance')).toHaveCount(0);
   await answerRest(page);
   await expect(page.locator('#scope-warnings')).toContainText('No property was matched');
   await continueStep(page, 'Who is involved?');
@@ -327,10 +342,11 @@ test('contacts follow the permit and scope: electrical, homeowner, building perm
   await expect(page.locator('#qf-building_type')).toContainText('Single family house');
   await expect(page.locator('input[name="q-work"]')).toHaveCount(0);
   await answer(page, 'trade_where', 'existing_building');
-  await answer(page, 'electrical_value', '3000');
   await answerRest(page);
   await continueStep(page, 'Tell us about the work');
   await page.locator('#qf-el_scope input[value="ev_charger"]').check();
+  // Applicant walkthrough m1: the value is asked after the scope.
+  await answer(page, 'electrical_value', '3000');
   await answerRest(page);
   await continueStep(page, 'Who is involved?');
   await fillApplicant(page, { name: 'Robin Owner', email: 'robin@example.com', phone: '604-555-0110' });

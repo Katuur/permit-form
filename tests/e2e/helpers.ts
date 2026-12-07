@@ -149,6 +149,9 @@ export async function fillApplicant(page: Page, owner?: PersonInput & { kind?: '
   const role = ROLE.get(page);
   if (role) await radio(page, 'applicant_role', role);
   await fillPerson(page, 'applicant', { name: 'Jordan Tester', email: 'jordan@example.com', phone: '604-555-0142', address: '100 Example Street, Vancouver BC' });
+  // Applicant walkthrough M3: an owner applying is owner 1 by default ("Me"); a named owner is "Someone else".
+  if (role === 'owner' && !owner) return;
+  if (role === 'owner') await radio(page, 'owner_is_applicant', 'false');
   if (owner) {
     if (owner.kind && owner.kind !== 'person') await radio(page, 'owner-0-kind', owner.kind);
     await fillPerson(page, 'owner-0', owner);
