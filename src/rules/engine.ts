@@ -28,6 +28,7 @@ import type {
   YesNoUnknown,
 } from './contract';
 import { ROW_SOURCES } from './row-sources';
+import { deriveFromParcel, homeownerAllowed, type Derived, type ExistingBuilding } from './derive';
 
 export type Field = QuestionField;
 export type Q = StaffQuestionId;
@@ -88,6 +89,41 @@ export function or(...hits: (Hit | boolean)[]): Hit {
   return any ? uniq(out) : null;
 }
 
+// ---------------------------------------------------------------- scope multi-selects (§2.2)
+
+/**
+ * The electrical and plumbing scope multi-selects (`el_scope`, `mech_scope`)
+ * replace several yes/no questions. When a scope list is present, the yes/no
+ * answers the rules read are derived from it (and override any stale value);
+ * when it is absent, the yes/no answers are read as given. Pure: returns a copy.
+ */
+export function expandScopes(A: Answers): Answers {
+  const out: Answers = { ...A };
+  const yn = (b: boolean) => (b ? 'yes' : 'no') as YesNoUnknown;
+  if (A.permit === 'EL' && Array.isArray(A.el_scope)) {
+    const s = new Set(A.el_scope);
+    out.heat_pump_generator_ac_ev = yn(s.has('heat_pump') || s.has('air_conditioner') || s.has('generator') || s.has('ev_charger'));
+    out.ev_charger = yn(s.has('ev_charger'));
+    out.el_new_or_relocated_service = yn(s.has('main_service') || s.has('service_relocation'));
+    out.el_temporary_service = yn(s.has('temporary_service'));
+    out.is_heat_pump_only = yn(s.size === 1 && s.has('heat_pump'));
+  }
+  if (A.permit === 'MECH' && Array.isArray(A.mech_scope)) {
+    const s = new Set(A.mech_scope);
+    out.drainage_work = yn(s.has('drainage'));
+    out.hydronic_heating = yn(s.has('hydronic'));
+    out.lawn_sprinkler_backflow = yn(s.has('lawn_sprinkler'));
+    out.grease_interceptor = yn(s.has('grease_interceptor'));
+    if (!s.has('geothermal')) out.geothermal = 'none';
+    else if (out.geothermal === 'none') delete out.geothermal;
+    if (!s.has('drainage')) {
+      delete out.storm_outlet;
+      delete out.infiltration_system;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- context
 
 export const RENO_WORK = [
@@ -97,6 +133,10 @@ export const RENO_WORK = [
 export interface Ctx {
   A: Answers;
   P: Parcel | null;
+  /** What the parcel record says (src/rules/derive.ts). */
+  D: Derived;
+  /** What stands on the lot: the answer, else the parcel record; null = unknown. */
+  existing: ExistingBuilding | null;
   permit: PermitType | undefined;
   isBP: boolean;
   isDEMO: boolean;
@@ -186,6 +226,7 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
   const work = (...ws: NonNullable<Answers['work']>[]) => A.work !== undefined && ws.includes(A.work);
   const type = (...ts: NonNullable<Answers['building_type']>[]) => A.building_type !== undefined && ts.includes(A.building_type);
   const V = num('construction_value');
+  const D = deriveFromParcel(P);
 
   const SFDTYPE = type('sfd', 'duplex', 'coach_house');
   const S01TYPE = type('sfd', 'duplex', 'coach_house', 'accessory');
@@ -212,6 +253,8 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
   const ctx: Ctx = {
     A,
     P,
+    D,
+    existing: A.existing_building ?? D.existing,
     permit,
     isBP,
     isDEMO,
@@ -260,7 +303,8 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
     dwellingType: type('sfd', 'duplex', 'coach_house', 'multi_family') || (type('commercial') && newUnits !== null && newUnits > 0),
     majorProject: (V !== null && V > 500_000) || (newUnits !== null && newUnits >= 20),
     contractorNamed: typeof A.contractor?.name === 'string' && A.contractor.name.trim().length > 0,
-    homeowner: yes('homeowner_doing_own_work'),
+    // C5: a homeowner permit only where one is possible (own house, duplex or coach house); elsewhere a stale 'yes' does not remove the contractor.
+    homeowner: homeownerAllowed(permit, A.applicant_role, A.building_type, D.strataKind) ? yes('homeowner_doing_own_work') : null,
     variance: A.variance ?? 'none',
     solarHotWater,
     contractorBusinessLicence: A.contractor_business_licence ?? A.contractor?.business_licence,

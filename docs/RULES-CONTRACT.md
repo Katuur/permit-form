@@ -72,6 +72,20 @@ rules must cope with:
 - `parcel` is `null` when no address was matched. Then parcel-derived
   predicates fall back to answers (§2.4) and warning `no-parcel` is emitted.
 
+**What the record says** (`src/rules/derive.ts`, workflow audit Tables A–D,
+F). `deriveFromParcel(P)` maps the BC Assessment `actual_use` (all 62 values
+in the data; a unit test fails on an unmapped value) and, when the use is
+null, the zone family to: a suggested `buildingType` with a confidence
+(`high` / `medium` / `low` / `none`), what stands on the lot (`existing`:
+`none` / `principal` / `outbuilding_only` / null = unknown), `strataKind`
+(`bare_land` / `unit` / `commercial_unit`), a code-part hint, an occupancy
+hint, a demolition-structure hint, the zone family and the building types the
+zone normally allows for new construction. The rules read it as `D`, and
+`existing := A.existing_building ?? D.existing` (§2.4). The form pre-fills
+these values with a visible "From District records — Change" control; an
+answer that differs from the record is flagged (`building-differs-from-records`,
+§8).
+
 ### 2.2 Answer states
 
 Every `Answers` property is optional; absent = **unanswered**.
@@ -105,6 +119,18 @@ value, except where the table says otherwise. `variance` absent is treated as
 
 `solar_hot_water`: when absent it is derived from `solar_type`
 (`hot_water`/`both` → `'yes'`, `pv` → `'no'`).
+
+**Scope multi-selects** (workflow audit M8, M10). When `A.el_scope` is a list
+on an EL permit, the yes/no answers are derived from it before any rule runs
+(and replace any stale value): `heat_pump_generator_ac_ev` = any of heat pump,
+air conditioner, generator, EV charger; `ev_charger`; `el_new_or_relocated_service`
+= main service or service relocation; `el_temporary_service`;
+`is_heat_pump_only` = the list is exactly `[heat_pump]`. When `A.mech_scope` is
+a list on a MECH permit: `drainage_work`, `hydronic_heating`,
+`lawn_sprinkler_backflow`, `grease_interceptor` from the ticks; `geothermal` is
+`'none'` unless geothermal is ticked; `storm_outlet` and `infiltration_system`
+are dropped unless drainage is ticked. When the list is absent the yes/no
+answers are read as given (and asked, §10), so older answers keep working.
 
 `contractor_business_licence`: when absent it is read from
 `contractor.business_licence`, both for the rules and for the question's
@@ -190,6 +216,13 @@ SOLAR       := isBP && A.work == solar
 MFC_NEW_ADD := isBP && MFC && A.work in {new, addition}
 MFC_TI      := isBP && MFC && A.work in {tenant_improvement, alteration_interior}
 MFC_OTHER   := isBP && MFC && A.work in {alteration_exterior, alteration_both, repair}     // Q-MFC-7
+D           := deriveFromParcel(P)                                                    // §2.1
+existing    := A.existing_building ?? D.existing                                     // null = unknown
+INTERIOR    := isBP && A.work in {alteration_interior, tenant_improvement, repair, secondary_suite}
+SITE        := !INTERIOR || A.interior_only in {no, unknown}                         // workflow audit M12
+homeowner   := homeownerAllowed ? yes(homeowner_doing_own_work) : false
+homeownerAllowed := A.permit in {EL, MECH} && A.applicant_role == owner
+                    && A.building_type in {sfd, duplex, coach_house} && D.strataKind != unit   // C5, EL-007 "own home"
 TI          := isBP && A.work == tenant_improvement
 MFC_FORM    := isBP && (MFC || A.work == tenant_improvement)                             // S32 is the form
 
@@ -385,8 +418,8 @@ The set `RP` of disciplines is the union of:
 | building_envelope | `BP-SFD-012`, `BP-ALT-006` or `BP-SFD-013` fires | that row | as that row |
 | civil_stormwater | `BP-SFD-017` fires | BP-SFD-017 | as that row |
 | architectural, structural, mechanical, plumbing, fire_suppression, electrical, geotechnical, landscaping | `MFC_NEW_ADD && codePart == 3` | BP-MFC-024 | flagged if codePart came from the default (§2.4) |
-| architectural | `isBP && MFC && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-MFC-006 | – |
-| architectural | `MFC_TI && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-TI-008 | – |
+| architectural | `isBP && MFC && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-MFC-006 | flagged when `D.strataKind == unit && A.work in {alteration_interior, repair}` (§16 #17) |
+| architectural | `MFC_TI && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-TI-008 | as BP-MFC-006 |
 | fire_suppression | `isSPR && (yes(new_sprinkler_system) \|\| A.sprinkler_heads_new_or_relocated > 20)` | SPR-002 | – |
 
 Each discipline in `RP` yields one `rp:<discipline>` document (merged per §2.3).
@@ -637,6 +670,13 @@ Inspections", planning "Planning", land_development "Land Development
 | `rock-removal-limits` | info | next step `rock-removal-permit` emitted && `P?.zone` matches `^R[SD]` && `A.work not in {new, garage_carport}` | PRE-ROCK | – |
 | `rock-volume-cap` | warning | next step `rock-removal-permit` emitted && `P?.zone` matches `^R[SD]` && `P.lot_area_m2` known && `A.rock_volume_m3 > cap`, cap = 400 m³ when `lot_area_m2 < 885`, else 600 m³ (Bylaw 5130 s.6.1.1; the 800 m³ cap for lots consolidated after 2021 is not knowable from the data, so the stricter cap is used) | PRE-ROCK | Q-SOIL-1 |
 | `soil-minor-works` | info | `isBP && yes(soil_removal_or_deposit) && A.soil_max_depth_m <= 1.2 && !exempt(soil_shown_on_bp_drawings)` | PRE-SOIL | flagged (other minor-works conditions; no Q) |
+| `not-zoned-jurisdiction` | warning | `A.permit` set && `D.zoneFamily == NZ` (zone "NOT ZONED"; possibly reserve land) | BP-ALL-014 | flagged (jurisdiction) |
+| `building-differs-from-records` | warning | the applicant's `building_type` differs from a high/medium-confidence record type (not for new work, not accessory or coach house on a house lot); or `A.existing_building` differs from `D.existing`; or, on a DEMO, `demolition_structure` is a principal building on a lot whose `existing` is none or outbuilding only, or differs from a high/medium-confidence record hint (garage, accessory, retaining wall and other excepted) | BP-ALL-001 / EL-001 / MECH-001 / DEMO-001 by permit | flagged |
+| `work-conflicts-with-parcel` | warning | `isBP && A.work` is hidden (–) or staff-noted (◐) for the property state in workflow audit Table C (`derive.ts` `WORK_TABLE`; state from `existing`, the record type and `D.strataKind`) | BP-ALL-001 | flagged |
+| `zone-mismatch` | warning | `isBP && A.work == new` and `A.building_type` is not among the zone family's new-construction types (Table B; CD and NOT ZONED unrestricted) | BP-ALL-001 | flagged |
+| `work-type-mismatch` | stop | `isBP` and (`A.work == secondary_suite && A.building_type not in {sfd, duplex}` or `A.work == tenant_improvement && A.building_type in {sfd, duplex, coach_house, accessory}`) | BP-ALL-001 | – |
+| `interior-only-work` | info | `INTERIOR && A.interior_only == yes` (the site, tree, creek and variance questions were not asked) | PRE-ENV, BP-ALL-023 | flagged (§16 #16) |
+| `homeowner-permit-check` | warning | `homeowner && (A.building_type in {duplex, coach_house} \|\| D.strataKind == bare_land)` | EL-007 / MECH-006 | flagged (§16 #18) |
 
 ---
 
@@ -694,25 +734,26 @@ holds) are cited.
 |---|---|---|
 | `building_type` | `A.permit in {BP, EL, MECH, SPR}` | BP-ALL-001, EL-001, MECH-002 |
 | `work` | `isBP` | BP-ALL-001 |
-| `work` | `(isEL \|\| isMECH \|\| isSPR) && (pre1990 \|\| (year unknown && built_pre_1990 unanswered))` | EL-011 |
+| `work` | `(isEL \|\| isMECH \|\| isSPR) && (pre1990 \|\| (year unknown && built_pre_1990 unanswered))` (the form asks "Where is the work?", `trade_where`, and maps it onto `work`) | EL-011 |
+| `interior_only` | `INTERIOR` | PRE-ENV, BP-ALL-023, BP-ALL-024, BP-ALL-009 |
 | `construction_value` | `isBP \|\| isDEMO` | BP-ALL-005, F-BP-1 |
 | `code_part` | `isBP && MFC` | BP-ALL-010 |
 | `occupancy_classes` | `MFC_FORM` | BP-MFC-001 |
 | `business_name`, `operation_type` | `isBP && (A.building_type in {commercial, institutional, industrial} \|\| TI)` | BP-MFC-001 |
-| `built_pre_1990` | `(P == null \|\| P.year_built == null) && ((isBP && A.work in RENO) \|\| demolition \|\| ((isEL \|\| isMECH \|\| isSPR) && (A.work absent \|\| A.work in RENO)))` | BP-ALL-019, DEMO-011, EL-011 |
-| `hazmat_acknowledged` | `MFC_FORM && pre1990 && A.work in RENO` | BP-ALL-019 |
-| `demolish_existing` | `isBP && A.work == new` | DEMO-001 |
+| `built_pre_1990` | `existing != none && (P == null \|\| P.year_built == null) && ((isBP && A.work in RENO) \|\| demolition \|\| ((isEL \|\| isMECH \|\| isSPR) && (A.work absent \|\| A.work in RENO)))` | BP-ALL-019, DEMO-011, EL-011 |
+| `hazmat_acknowledged` | `MFC_FORM && pre1990 && A.work in RENO && existing != none` | BP-ALL-019 |
+| `demolish_existing` | `isBP && A.work == new && existing != none` | DEMO-001 |
 | `demolition_structure` | `demolition` | DEMO-001, DEMO-003, DEMO-016 |
 | `demolition_units` | `demolition && A.demolition_structure == multi_family` | DEMO-001 |
 | `owner_is_corporation`, `owner_is_strata_corporation` | `owner-authorization` is emitted | BP-ALL-003 |
-| `variance` | `isBP` | BP-ALL-009, PRE-DVP, PRE-BOV |
+| `variance` | `isBP && SITE` | BP-ALL-009, PRE-DVP, PRE-BOV |
 | `grinder_pump` | `(isBP && S01TYPE) \|\| demolition` | BP-SFD-028, DEMO-002 |
-| `creek_on_site`, `within_15m_top_of_bank` | `isBP \|\| isDEMO` | BP-SFD-032, DEMO-002, PRE-ENV |
+| `creek_on_site`, `within_15m_top_of_bank` | `(isBP && SITE) \|\| isDEMO` | BP-SFD-032, DEMO-002, PRE-ENV |
 | `wildfire_dpa`, `foreshore_dpa` | `P == null && (isBP \|\| isDEMO)` | BP-SFD-032 |
 | `wildfire_covenant` | `isBP && wildfireDpa && A.work == new` | PRE-WF |
 | `within_15m_natural_boundary_ocean` | `isBP && foreshoreDpa` | PRE-FS |
 | `in_lower_caulfeild_hca` | `isBP && (P == null \|\| P.neighbourhood == 'Caulfeild') && P?.heritage_status != lower_caulfeild_hca` | PRE-HER-LC |
-| `form_character_dpa` | `isBP && MFC && (P == null \|\| P.dpa_codes == null)` | PRE-FC |
+| `form_character_dpa` | `isBP && MFC && SITE && (P == null \|\| P.dpa_codes == null)` | PRE-FC |
 | `dp_issued` | `MFC_NEW_ADD` | BP-MFC-037 |
 | `approvals_in_hand` | any prerequisite with gate beforeApplication or beforeIssuance is emitted | BP-ALL-008 |
 | `storeys` | `CH \|\| (isBP && A.work == new)` | PRE-CH, BP-MFC-009 |
@@ -726,7 +767,7 @@ holds) are cited.
 | `alteration_area_m2` | `SFD_ALT && A.work in {alteration_interior, alteration_exterior, alteration_both}` | BP-ALT-006 |
 | `structural_change` | `SFD_ALT` | BP-SFD-007, BP-ALT-004 |
 | `accessory_floor_area_m2` | `isBP && (A.building_type == accessory \|\| A.work in {accessory_structure, garage_carport})` | BP-ACC-001 |
-| `excavation` | `isBP && A.work != demolition_only` | BP-SFD-021, BP-MFC-030 |
+| `excavation` | `isBP && SITE && A.work != demolition_only` | BP-SFD-021, BP-MFC-030 |
 | `excavation_exceeds_1to1_to_property_line` | `isBP && yes(excavation)` | BP-SFD-009 |
 | `underpinning`, `tower_crane`, `flood_hazard` | `MFC_NEW_ADD` | BP-MFC-030, BP-MFC-031 |
 | `no_roof_overhangs` | `isBP && codePart == 9 && A.work in {new, addition}` | BP-SFD-013 |
@@ -738,36 +779,43 @@ holds) are cited.
 | `contaminated_soils` | `MFC_NEW_ADD \|\| yes(cp_program)` | BP-MFC-004, BP-MFC-008 |
 | `registered_professionals` | `isBP` | BP-SFD-011, BP-MFC-007 |
 | `common_egress_firewalls` | `isBP && MFC && codePart == 9` | BP-MFC-006, BP-TI-008 |
-| `driveway_change` | `isBP && S01TYPE` | BP-SFD-023 |
-| `work_on_district_land` | `isBP` | BP-SFD-024 |
+| `driveway_change` | `isBP && S01TYPE && SITE` | BP-SFD-023 |
+| `work_on_district_land` | `isBP && SITE` | BP-SFD-024 |
 | `street_occupancy` | `isBP` | BP-ALL-018 |
 | `private_sewage`, `private_water`, `private_storm`, `other_authority_approval` | `isBP && A.work in {new, addition}` | BP-ALL-011, BP-ALL-012 |
 | `storm_outlet`, `stormwater_pumped`, `infiltration_system` | `swmp` is emitted | BP-SFD-018, BP-SFD-019, MECH-013 |
-| `infiltration_system`, `storm_outlet` | `isMECH` | MECH-008, MECH-013 |
-| `protected_trees_to_cut`, `trees_near_work` | `isBP \|\| isDEMO` | BP-ALL-023, BP-ALL-024 |
+| `infiltration_system`, `storm_outlet` | `isMECH && (A.mech_scope absent \|\| A.mech_scope contains drainage)` | MECH-008, MECH-013 |
+| `protected_trees_to_cut`, `trees_near_work` | `(isBP && SITE) \|\| isDEMO` | BP-ALL-023, BP-ALL-024 |
 | `protected_trees_count` | `yes(protected_trees_to_cut)` | PRE-TREE |
-| `soil_removal_or_deposit` | `isBP && A.work not in {alteration_interior, tenant_improvement, solar, power_pole, demolition_only}` | PRE-SOIL |
+| `soil_removal_or_deposit` | `isBP && SITE && A.work not in {alteration_interior, tenant_improvement, solar, power_pole, demolition_only}` | PRE-SOIL |
 | `soil_shown_on_bp_drawings`, `soil_max_depth_m` | `isBP && yes(soil_removal_or_deposit)` | PRE-SOIL |
 | `rock_removal` | `isBP && A.work in {new, addition, pool_new, garage_carport, accessory_structure, retaining_wall}` | PRE-ROCK |
 | `rock_volume_m3` | `A.rock_removal in {blasting, rock_breaking}` | PRE-ROCK |
 | `retaining_wall_exposed_height_m`, `retaining_wall_steep_or_tiered` | `RW` | BP-RW-001, BP-RW-002 |
 | `alternative_solution` | `isBP` | BP-ALL-015 |
-| `vch_regulated_use` | `MFC_FORM` | BP-MFC-038 |
-| `grease_interceptor` | `MFC_FORM \|\| (isMECH && A.building_type in {commercial, institutional, industrial})` | BP-MFC-039 |
+| `vch_regulated_use` | `MFC_FORM && nonResidentialUse`, where `nonResidentialUse := TI \|\| A.occupancy_classes absent or empty \|\| it contains a class other than C` (workflow audit M13) | BP-MFC-038 |
+| `grease_interceptor` | `(MFC_FORM && nonResidentialUse) \|\| (isMECH && A.mech_scope absent && A.building_type in {commercial, institutional, industrial})` (with `mech_scope` it is a tick there) | BP-MFC-039 |
 | `change_of_use` | `TI \|\| MFC_TI \|\| MFC_OTHER` | BP-TI-006 |
 | `awning_over_public_property` | `isBP && A.building_type == commercial` | BP-MFC-020 |
 | `water_penetration_repair` | `isBP && A.building_type == multi_family && A.work == repair` | F-BP-R2 |
 | `solar_type` | `SOLAR` | BP-SOL-002, BP-SOL-003 |
 | `solar_plumbing_altered` | `SOLAR && A.solar_type in {hot_water, both}` | BP-SOL-003 |
-| `homeowner_doing_own_work` | `(isEL \|\| isMECH) && A.applicant_role == owner` | EL-007, MECH-006 |
+| `homeowner_doing_own_work` | `homeownerAllowed` (§2.4; workflow audit C5) | EL-007, MECH-006 |
 | `contractor` | `(isEL \|\| isMECH \|\| isSPR) && !homeowner` | EL-001, MECH-005 |
 | `contractor_business_licence` | `contractorNamed \|\| ((isEL \|\| isMECH \|\| isSPR) && !homeowner)` | BP-ALL-031, EL-002, MECH-005 |
-| `heat_pump_generator_ac_ev`, `ev_charger`, `el_new_or_relocated_service`, `el_temporary_service`, `electrical_value` | `isEL` | EL-004, EL-005, EL-006, EL-008, F-EL-3 |
-| `is_heat_pump_only` | `isEL && yes(heat_pump_generator_ac_ev)` | EL-013 |
-| `hydronic_heating`, `geothermal`, `drainage_work`, `lawn_sprinkler_backflow`, `mech` | `isMECH` | MECH-004, MECH-007, MECH-010, MECH-011 |
+| `el_scope` | `isEL` | EL-001, EL-004, EL-005, EL-008, EL-013, F-EL-3 |
+| `heat_pump_generator_ac_ev`, `ev_charger`, `el_new_or_relocated_service`, `el_temporary_service` | `isEL && A.el_scope absent` | EL-004, EL-005, EL-008, F-EL-3 |
+| `is_heat_pump_only` | `isEL && A.el_scope absent && yes(heat_pump_generator_ac_ev)` | EL-013 |
+| `el_service_type` | `isEL && A.el_scope` contains main_service, service_relocation or temporary_service | EL-001 |
+| `electrical_value`, `electrical_value_estimate` | `isEL` | EL-001, EL-006 |
+| `mech_scope` | `isMECH` | MECH-004, MECH-007, MECH-010, MECH-011, MECH-013 |
+| `hydronic_heating`, `geothermal`, `drainage_work`, `lawn_sprinkler_backflow` | `isMECH && A.mech_scope absent` | MECH-004, MECH-007, MECH-010, MECH-011 |
+| `geothermal` | `isMECH && A.mech_scope` contains geothermal | MECH-011 |
+| `mech` | `isMECH` | MECH-004, MECH-007 |
+| `mech` | `isSPR` (standpipes and devices, workflow audit M9) | F-SP-2 |
 | `drainage_work`, `lawn_sprinkler_backflow`, `geothermal` | `isBP && A.work in {new, addition}` | MECH-007, MECH-010, MECH-011 |
 | `new_sprinkler_system`, `sprinkler_heads_new_or_relocated` | `isSPR` | SPR-002, F-SP-1 |
-| `gas_work` | `A.permit` is set | GAS-001 |
+| `gas_work` | `isBP \|\| isMECH \|\| (isEL && heat pump or generator in `el_scope`, or `yes(heat_pump_generator_ac_ev)` without it)` (workflow audit m1) | GAS-001 |
 | `fuel_fired_or_chimney` | `isBP \|\| isMECH` | BP-OTH-003, GAS-002 |
 | `suite_rented` | `CH \|\| SS` | BP-CH-005, BP-SS-006 |
 
@@ -1340,3 +1388,8 @@ item is flagged with the question ids.
 | 13 | BP-SFD-035 scope (code review S1) | `schedules-c` needs `isBP` (matrix "Applies to": Part 9 BP). Before, an SPR permit with `rp:fire_suppression` and no `building_type` defaulted to Part 9 and was told to provide BP Schedules C-A/C-B. |
 | 14 | BP-SFD-002/003 scope (code review S2) | Survey and site plan fire on `SFD_SCOPE` (new, addition, alteration, repair or suite work on an SFD, duplex or coach house), per the matrix "Applies to" column (BP-SFD, BP-CH, BP-SFD-ALT). Decks, pools, solar, retaining walls and accessory buildings on a house lot follow their own rows (BP-ACC-003 survey only when protected trees are cut; BP-RW-003 site plan). |
 | 15 | PRE-ENV creek branch (code review S3, open) | Kept narrower than the matrix's literal trigger (`creek_on_site OR within_15m_top_of_bank`): when `within_15m_top_of_bank == 'no'` the creek branch does not fire, because the bylaw test is development within 15 m. This is the one place the engine is less strict than the matrix text; it is to be confirmed with staff under Q-DP-8. |
+| 16 | Interior-only work (workflow audit M12) | Policy question for staff: do BP-ALL-023, BP-ALL-024, PRE-ENV, BP-SFD-032, BP-SFD-023/024 and BP-ALL-009 apply to work entirely inside a building? Not decided by a rule: the form asks `interior_only` ("Is all of the work inside the building, with no change to the outside, the lot or the floor area?", with "Not sure"). `no` and `unknown` keep asking every site, tree, creek and variance question (stricter reading); only an explicit `yes` skips them, and then warning `interior-only-work` (flagged) tells staff to confirm. PRE-ENV's own OCP NE13 exemption lists interior renovations, so no requirement the matrix applies is dropped. `street_occupancy` is still asked. |
+| 17 | Architect for one residential strata unit (workflow audit M13) | BP-MFC-006 and BP-TI-008 are written for MFC and TI scopes. For the interior of a single residential strata unit (`D.strataKind == unit`, interior alteration or repair) the rows are applied as written (stricter reading) and flagged for staff. The code part is pre-filled from the parcel as a suggestion the applicant confirms; "Not sure" keeps the §2.4 Part 3 default with `code_part` in `unsureAnswers`. |
+| 18 | Homeowner permits (workflow audit C5) | `homeowner_doing_own_work` is asked only under `homeownerAllowed` (EL-007 "own home"; S05 s.14.9, s.15.4). A stale `yes` elsewhere no longer removes the contractor. Duplex, coach house and bare-land strata stay offered (less strict would be to refuse them) but warning `homeowner-permit-check` is flagged for staff. |
+| 19 | Owner authorization on trade permits (workflow audit m7) | No change: BP-ALL-003 already applies to EL only, flagged ("EL?" in the matrix); MECH and SPR do not ask for it. |
+| 20 | Registered Professionals question on small SFD works (workflow audit m11) | Not narrowed: BP-SFD-011 (Schedule B for every engaged professional) applies to any SFD scope, so the optional `registered_professionals` question stays on every BP. |

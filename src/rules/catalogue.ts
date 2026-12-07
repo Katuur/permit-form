@@ -212,6 +212,13 @@ export const WARN_TEXT: Record<WarningId, string> = {
   'rock-removal-limits': 'In single- and two-family zones, blasting and rock breaking are allowed only for the house, garage, coach house and driveway; other work needs the Director’s approval.',
   'rock-volume-cap': 'The rock volume entered is more than the cap for this lot in a single- or two-family zone.',
   'soil-minor-works': 'Soil work up to 1.2 m deep may be minor works without a Soil Permit if every condition is met.',
+  'not-zoned-jurisdiction': 'This property is not zoned by the District. It may be on First Nations reserve land, where another authority issues permits. Check with the District before you apply.',
+  'building-differs-from-records': 'Your answer about the building is different from the District records. Staff will check which is right.',
+  'work-conflicts-with-parcel': 'District records describe this property differently from the work you chose (for example, new construction on a strata unit, or an alteration on a vacant lot). Staff will check it. If the property details are wrong, say so in your notes.',
+  'zone-mismatch': 'The zone does not normally allow a new building of this type. You may need a rezoning. Staff will check.',
+  'work-type-mismatch': 'This type of work does not go with this type of building: a secondary suite is in a house or duplex, and a tenant improvement is in a commercial, institutional, industrial or multi-family building. Change the building or the work.',
+  'interior-only-work': 'You said all of the work is inside the building, so the form did not ask about creeks, trees, excavation, soil, driveways, District land or variances. Staff will confirm none of those apply.',
+  'homeowner-permit-check': 'Homeowner permits are for the owner’s own single-family home. Staff will confirm a homeowner permit is possible for a duplex, coach house or strata property.',
 };
 
 export const NEXT_INFO: Record<NextStepId, { when: NextStepItem['when']; text: string }> = {
@@ -336,6 +343,12 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   homeowner_doing_own_work: 'Are you a homeowner doing your own work?',
   contractor: 'Who is the contractor?',
   contractor_business_licence: "What is the contractor's business licence number?",
+  existing_building: 'What is on the lot now?',
+  interior_only: 'Is all of the work inside the building, with no change to the outside, the lot or the floor area?',
+  el_scope: 'What does the electrical work include?',
+  el_service_type: 'Is the service overhead or underground?',
+  electrical_value_estimate: 'Is the electrical value an estimate?',
+  mech_scope: 'What does the plumbing work include?',
   heat_pump_generator_ac_ev: 'Are you installing a heat pump, generator, air conditioner or EV charger?',
   ev_charger: 'Are you installing an EV charger?',
   el_new_or_relocated_service: 'Is the electrical service new or relocated?',

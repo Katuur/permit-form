@@ -21,19 +21,20 @@ import { DISCLAIMER, FEE_SCHEDULE } from './constants';
 import { DEPARTMENT_NAMES, NEXT_INFO, PERMIT_NAMES, PRE_NAMES, WARN_TEXT, docInfo } from './catalogue';
 import { common } from './common';
 import { demolition } from './demolition';
-import { makeCtx, Out, trace, type Ctx } from './engine';
+import { expandScopes, makeCtx, Out, trace, type Ctx } from './engine';
 import { computeFees, summarize } from './fees';
 import { mfcTi } from './mfc-ti';
 import type { RuleModule } from './module';
 import { prerequisites } from './prerequisites';
 import { computeQuestions } from './questions';
+import { records } from './records';
 import { registeredProfessionals } from './rp';
 import { sanitizeAnswers } from './sanitize';
 import { sfd } from './sfd';
 import { smallWorks } from './small-works';
 import { trades } from './trades';
 
-const MODULES: RuleModule[] = [prerequisites, common, sfd, smallWorks, demolition, mfcTi, trades, registeredProfessionals];
+const MODULES: RuleModule[] = [prerequisites, common, sfd, smallWorks, demolition, mfcTi, trades, registeredProfessionals, records];
 
 const PRIMARY_ROWS: Record<PermitType, RowId[]> = {
   BP: ['BP-ALL-001'],
@@ -94,7 +95,7 @@ const PLANNING_PREREQS = ['PRE-WF', 'PRE-FS', 'PRE-ENV', 'PRE-CH', 'PRE-DUP', 'P
 
 export function evaluateRules(P: Parcel | null, input: Answers): Evaluation {
   // Never trust the shape of stored answers (§2.2): bad lists, objects and negative numbers are dropped.
-  const A = sanitizeAnswers(input);
+  const A = expandScopes(sanitizeAnswers(input));
   const c = makeCtx(P, A);
   const out = new Out();
 

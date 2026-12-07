@@ -11,7 +11,7 @@
  *  - negative or non-finite numbers are treated as absent.
  */
 import type { Answers } from './contract';
-import { DISCIPLINES, OCCUPANCY_CLASSES, PREREQUISITE_IDS } from './contract';
+import { DISCIPLINES, EL_SCOPES, MECH_SCOPES, OCCUPANCY_CLASSES, PREREQUISITE_IDS } from './contract';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -23,6 +23,8 @@ const lists = (): Partial<Record<keyof Answers, readonly string[]>> => ({
   registered_professionals: DISCIPLINES,
   occupancy_classes: OCCUPANCY_CLASSES,
   approvals_in_hand: PREREQUISITE_IDS,
+  el_scope: EL_SCOPES,
+  mech_scope: MECH_SCOPES,
 });
 
 const PEOPLE: (keyof Answers)[] = ['applicant', 'tenant', 'designer', 'contractor', 'site_contact'];
@@ -52,6 +54,16 @@ export function sanitizeAnswers(input: unknown): Answers {
       const pr: Record<string, unknown> = {};
       for (const [d, person] of Object.entries(v)) if ((DISCIPLINES as readonly string[]).includes(d) && isObj(person)) pr[d] = person;
       out[k] = pr;
+      continue;
+    }
+    if (k === 'record_sources') {
+      // Provenance of pre-filled values (UI): a list of plain records of strings.
+      if (Array.isArray(v)) {
+        out[k] = v.filter(
+          (r): r is Record<string, string> =>
+            isObj(r) && ['field', 'record', 'value', 'source'].every((f) => typeof r[f] === 'string') && ['records', 'confirmed', 'changed'].includes(r.source as string),
+        ).map((r) => ({ field: r.field, record: r.record, value: r.value, source: r.source }));
+      }
       continue;
     }
     if (k === 'mech') {

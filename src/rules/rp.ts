@@ -65,8 +65,11 @@ export const registeredProfessionals: RuleModule = {
     for (const d of S32_DISCIPLINES) out.doc(rp(d), 'BP-MFC-024', and(c.MFC_NEW_ADD, c.cp3));
 
     // Architectural: BP-MFC-006, BP-TI-008.
-    out.doc(rp('architectural'), 'BP-MFC-006', and(c.isBP, c.MFC, or(c.cp3, c.yes('common_egress_firewalls'))));
-    out.doc(rp('architectural'), 'BP-TI-008', and(c.MFC_TI, or(c.cp3, c.yes('common_egress_firewalls'))));
+    // Workflow audit M13: for the interior of one residential strata unit the rows (written for MFC/TI scopes)
+    // are applied as written (stricter reading) and flagged for staff to confirm an architect is needed.
+    const unitInterior = c.D.strataKind === 'unit' && c.work('alteration_interior', 'repair') ? { flag: true } : {};
+    out.doc(rp('architectural'), 'BP-MFC-006', and(c.isBP, c.MFC, or(c.cp3, c.yes('common_egress_firewalls'))), unitInterior);
+    out.doc(rp('architectural'), 'BP-TI-008', and(c.MFC_TI, or(c.cp3, c.yes('common_egress_firewalls'))), unitInterior);
 
     // SPR-002: fire suppression on a sprinkler permit.
     const heads = c.num('sprinkler_heads_new_or_relocated');

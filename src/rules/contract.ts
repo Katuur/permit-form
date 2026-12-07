@@ -14,6 +14,7 @@
  */
 
 import { evaluateRules } from './evaluate';
+import type { ExistingBuilding, TradeWhere } from './derive';
 import { buildApplicationPackage } from './package';
 import { completeness, pdfSignature, validateUploadFile } from './upload';
 
@@ -110,6 +111,52 @@ export type DemolitionStructure =
   | 'accessory'
   | 'retaining_wall'
   | 'other';
+/**
+ * What the electrical work includes (S46 J7, "service / scope"; workflow audit
+ * M10). One multi-select replaces the separate heat pump / EV / service
+ * questions; the yes/no answers the rules read are derived from it (§2.2).
+ */
+export type ElScope =
+  | 'main_service'
+  | 'service_relocation'
+  | 'temporary_service'
+  | 'heat_pump'
+  | 'air_conditioner'
+  | 'generator'
+  | 'ev_charger'
+  | 'low_voltage'
+  | 'wiring';
+export const EL_SCOPES: readonly ElScope[] = [
+  'main_service', 'service_relocation', 'temporary_service', 'heat_pump', 'air_conditioner', 'generator', 'ev_charger', 'low_voltage', 'wiring',
+];
+/**
+ * What the plumbing, drainage and hot water heating work includes (S51
+ * sections; workflow audit M8). The yes/no answers the rules read are derived
+ * from it (§2.2).
+ */
+export type MechScope =
+  | 'fixtures'
+  | 'repipe'
+  | 'drainage'
+  | 'water_service'
+  | 'hydronic'
+  | 'geothermal'
+  | 'lawn_sprinkler'
+  | 'grease_interceptor';
+export const MECH_SCOPES: readonly MechScope[] = [
+  'fixtures', 'repipe', 'drainage', 'water_service', 'hydronic', 'geothermal', 'lawn_sprinkler', 'grease_interceptor',
+];
+/** Where a value shown as "From District records" ended up (workflow audit m8). */
+export interface RecordSource {
+  field: QuestionField;
+  /** The value the District records suggest. */
+  record: string;
+  /** The value in the application. */
+  value: string;
+  /** records = taken from the records; confirmed = applicant ticked "Yes, that's right"; changed = applicant chose another value. */
+  source: 'records' | 'confirmed' | 'changed';
+}
+
 /** Energy compliance route for new Part 9 buildings (BP-SFD-014 / BP-SFD-015) (engineer-added). */
 export type EnergyPath = 'step_code' | 'passive_house';
 /** Solar installation type (BP-SOL-002/003) (engineer-added). */
@@ -216,6 +263,10 @@ export interface Contractor extends Person {
   inter_municipal_issuer?: 'cnv' | 'dnv';
   /** Electrical contractor licence # (S46) or plumbing/sprinkler TQ# (S51). */
   trade_licence?: string;
+  /** Field Safety Representative name, registration number and class (S46 J6; EL-001). */
+  fsr_name?: string;
+  fsr_number?: string;
+  fsr_class?: string;
 }
 
 /** Plumbing, drainage, hot water and sprinkler quantities from S51 (fee inputs). All optional. */
@@ -276,6 +327,22 @@ export interface Answers {
   mydistrict_access_code?: string;
   /** `ans.construction_value` in dollars. */
   construction_value?: number;
+  /**
+   * Applicant's notes for staff ("Anything else staff should know?"), shown
+   * after the generated summary of work. Not used by any rule. (engineer-added, UI)
+   */
+  notes?: string;
+  /**
+   * Trade permits: "Where is the work?" (workflow audit Table D). The form maps
+   * it onto `work` (existing building → alteration_interior, new building →
+   * new, service only → no work), so RENO and EL-011 read it. Not read by any
+   * rule directly. (engineer-added, UI)
+   */
+  trade_where?: TradeWhere;
+  /** The contractor is the applicant (contractor details copied from the applicant). Not used by any rule. (engineer-added, UI) */
+  contractor_is_applicant?: boolean;
+  /** Values pre-filled from District records and what became of them (workflow audit m8). Not used by any rule. (engineer-added, UI) */
+  record_sources?: RecordSource[];
 
   // ---- ownership (BP-ALL-003) ----
   owner_is_corporation?: YesNoUnknown;
@@ -318,6 +385,21 @@ export interface Answers {
    * no metal cladding, no Low-E glass, no below-grade floor, < 5,000 m², < 12 m) (engineer-added).
    */
   radio_exempt_wood_frame?: YesNoUnknown;
+  /**
+   * What stands on the lot (engineer-added; workflow audit C6). Pre-filled from
+   * the parcel record (src/rules/derive.ts), changeable by the applicant. When
+   * absent the rules derive it from the parcel. 'none' hides the existing-
+   * building questions (`built_pre_1990`, `demolish_existing`, `hazmat_acknowledged`).
+   */
+  existing_building?: ExistingBuilding;
+  /**
+   * The work is all inside the building: no change to the outside, the lot or
+   * the floor area (engineer-added; workflow audit M12). Asked for interior-type
+   * building-permit work; 'yes' skips the site, tree, creek and variance
+   * questions (flagged for staff, warning `interior-only-work`); 'no' or
+   * 'unknown' asks them.
+   */
+  interior_only?: YesNoUnknown;
   /** Built before 1990, asked only when `parcel.year_built` is null (S01 p.1). (engineer-added name) */
   built_pre_1990?: YesNoUnknown;
   /** S32 p.1 hazmat acknowledgement checkbox. */
@@ -399,6 +481,12 @@ export interface Answers {
   solar_hot_water?: YesNoUnknown;
 
   // ---- electrical (EL) ----
+  /** What the electrical work includes (S46 J7). When present, the five EL yes/no answers below are derived from it (§2.2). (engineer-added) */
+  el_scope?: ElScope[];
+  /** Main or temporary service: overhead or underground (S46 J7). (engineer-added) */
+  el_service_type?: 'overhead' | 'underground';
+  /** "Is this an estimate only?" for the electrical value (S46 J8). (engineer-added) */
+  electrical_value_estimate?: YesNoUnknown;
   heat_pump_generator_ac_ev?: YesNoUnknown;
   ev_charger?: YesNoUnknown;
   is_heat_pump_only?: YesNoUnknown;
@@ -413,6 +501,8 @@ export interface Answers {
   contractor_business_licence?: string;
 
   // ---- mechanical / sprinkler ----
+  /** What the plumbing work includes (S51). When present, the MECH yes/no answers are derived from it (§2.2). (engineer-added) */
+  mech_scope?: MechScope[];
   /** Radiant hot water (hydronic) heating (MECH-004). (engineer-added) */
   hydronic_heating?: YesNoUnknown;
   geothermal?: Geothermal;
@@ -765,6 +855,13 @@ export const WARNING_IDS = [
   'rock-removal-limits',
   'rock-volume-cap',
   'soil-minor-works',
+  'not-zoned-jurisdiction',
+  'building-differs-from-records',
+  'work-conflicts-with-parcel',
+  'zone-mismatch',
+  'work-type-mismatch',
+  'interior-only-work',
+  'homeowner-permit-check',
 ] as const;
 export type WarningId = (typeof WARNING_IDS)[number];
 
