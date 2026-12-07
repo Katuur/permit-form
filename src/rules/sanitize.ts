@@ -11,7 +11,7 @@
  *  - negative or non-finite numbers are treated as absent.
  */
 import type { Answers } from './contract';
-import { DISCIPLINES, EL_SCOPES, MECH_SCOPES, OCCUPANCY_CLASSES, PREREQUISITE_IDS } from './contract';
+import { DISCIPLINES, EL_SCOPES, MECH_SCOPES, OCCUPANCY_CLASSES, PREREQUISITE_IDS, TRADE_WORKS, WORK_TYPES } from './contract';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -25,6 +25,8 @@ const lists = (): Partial<Record<keyof Answers, readonly string[]>> => ({
   approvals_in_hand: PREREQUISITE_IDS,
   el_scope: EL_SCOPES,
   mech_scope: MECH_SCOPES,
+  additional_works: WORK_TYPES,
+  trade_work: TRADE_WORKS,
 });
 
 const PEOPLE: (keyof Answers)[] = ['applicant', 'tenant', 'designer', 'contractor', 'site_contact'];

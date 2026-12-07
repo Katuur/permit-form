@@ -8,6 +8,7 @@ import type {
   Discipline,
   DocumentId,
   DocumentWhen,
+  HomeWarrantyRoute,
   NextStepId,
   NextStepItem,
   PermitId,
@@ -30,10 +31,12 @@ const d = (name: string, why: string, department: DepartmentId = 'permits_inspec
   department,
 });
 
+const GENERATED_WHY = 'Written from your answers and included in your application package. Nothing to upload.';
+
 type FixedDocId = Exclude<DocumentId, `rp:${string}`>;
 
 export const DOCS: Record<FixedDocId, DocInfo> = {
-  'application-form': d('Building permit application form', 'Every building permit starts with the signed application form.'),
+  'application-form': d('Building Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'title-search': d('Land title search (no more than 30 days old, with charges)', 'Shows who owns the property and any covenants, easements or rights of way on title.'),
   'owner-authorization': d("Registered Owner's Authorization Letter (all owners)", 'Someone other than the owner is applying, so every registered owner must sign this letter to authorize the application.'),
   'corporate-search': d('Corporate search showing signing authority', 'The owner is a company, so the District needs to see who can sign for it.'),
@@ -46,7 +49,7 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'private-system-approval': d('Approval of the private sewage, water or storm system', 'A private on-site system needs approval before the permit is issued.', 'land_development', 'beforeIssuance'),
   'alternative-solution': d('Alternative Solution application and report', 'The design uses an alternative solution to the Building Code, which needs its own review.'),
   'alternative-solution-completion': d('Alternative Solution certification of compliance', 'Before the final inspection the professional confirms the alternative solution was built as accepted.', 'permits_inspections', 'beforeInspection'),
-  'home-warranty': d('New home warranty registration or owner-builder authorization', 'New homes need home-warranty coverage (or an exemption) before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  'home-warranty': d('New home warranty registration, Owner Builder Authorization or proof of exemption', 'Every new home needs one of these from BC Housing before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
   'hazmat-survey': d('Hazardous materials (hazmat) survey', 'The building was built before 1990, so asbestos and lead must be surveyed before work disturbs it.', 'permits_inspections', 'beforeIssuance'),
   'hazmat-clearance-letter': d('Hazmat clearance letter (if asbestos or lead was found)', 'If the survey finds hazardous materials, a clearance letter is needed after abatement.', 'permits_inspections', 'beforeInspection'),
   'hazmat-commitment-letter': d('Confirmation of Commitment – Hazardous Materials', 'The owner commits to handling hazardous materials in an older building safely.'),
@@ -74,11 +77,11 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'landscape-estimate': d('Landscape cost estimate', 'The estimate sets the landscape security deposit.', 'planning'),
   'schedules-c': d('Schedules C-A / C-B (assurance of field review)', 'Registered Professionals confirm their field reviews before the final inspection.', 'permits_inspections', 'beforeInspection'),
   'schedule-a': d('Schedule A (owner and coordinating Registered Professional)', 'When Registered Professionals are involved, the owner names a coordinating professional.'),
-  'pool-rp-opinion': d("Registered Professional's opinion on the pool", 'A professional confirms the pool will not leak or fail.'),
+  'pool-rp-opinion': d("Engineer's letter that the pool will not leak or fail", 'A Registered Professional (usually a structural or geotechnical engineer) must confirm in writing that the pool design will not leak or fail.'),
   'solar-drawings': d('Solar roof plan, elevations, details and structural drawings', 'Shows how the solar panels are mounted and that the roof can carry them.'),
   'solar-electrical-drawings': d('Solar PV electrical drawings', 'Solar PV needs electrical drawings and an electrical permit.'),
   'solar-plumbing-drawings': d('Solar hot water plumbing drawings', 'Solar hot water that changes the plumbing needs plumbing drawings and a plumbing permit.'),
-  'demolition-application-form': d('Demolition Permit Application', 'Demolishing a structure needs a demolition permit.'),
+  'demolition-application-form': d('Demolition Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'housing-form-demolition': d('Housing Form – house or duplex demolition', 'The District records housing units that are demolished.', 'planning'),
   'housing-form-mf-demolition': d('Housing Form – multi-family demolition', 'The District records rental and other units that are demolished.', 'planning'),
   'demolition-scope-of-work': d('Scope of Work – separate demolition permit', 'Describes the demolition when it is applied for without a building permit.'),
@@ -115,11 +118,11 @@ export const DOCS: Record<FixedDocId, DocInfo> = {
   'ti-code-summary-sheet': d('Building Code Classification Summary Sheet – TI', 'Summarizes the Code classification of the space being altered.'),
   'building-move-package': d('Building move: professional certification, services and route approval', 'A building being moved must be certified and its route approved.', 'permits_inspections', 'beforeIssuance'),
   'temporary-building-package': d('Temporary building plans, statement of use and compliance report', 'A temporary building needs plans and a statement of how long it will stay.'),
-  'electrical-application-form': d('Electrical Permit Application', 'Electrical work needs an electrical permit.'),
+  'electrical-application-form': d('Electrical Permit Application Form', GENERATED_WHY, 'permits_inspections', 'generated'),
   'electrical-declaration': d('Electrical contractor authorization and declaration', 'The electrical contractor (or homeowner) declares who is responsible for the work.'),
-  'electrical-site-plan': d('Site plan showing equipment location', 'Outdoor equipment such as heat pumps, generators and chargers must be located on a plan.'),
+  'electrical-site-plan': d('Site plan showing equipment location', 'Shows where the heat pump, air conditioner, generator or EV charger will be, indoors or outdoors.'),
   'load-calculation': d('Electrical load calculation form', 'Shows the electrical service can carry the new load.'),
-  'mechanical-application-form': d('Mechanical Permit Application', 'The District form for the plumbing, drainage and hot water heating permit (and fire sprinklers).'),
+  'mechanical-application-form': d('Mechanical Permit Application Form', `${GENERATED_WHY} The District calls the plumbing, drainage, hot water heating and sprinkler permit a Mechanical Permit.`, 'permits_inspections', 'generated'),
   'mechanical-schematics': d('Plumbing schematic drawings', 'Multi-family and commercial plumbing needs schematic drawings.'),
   'mechanical-letter-of-assurance': d('Letter of assurance (Part 3)', 'Part 3 mechanical design is certified by a professional.'),
   'hydronic-design': d('Boiler layout, heat loss calculation and design certificate', 'Hot water heating systems need a design package.'),
@@ -143,7 +146,27 @@ const DISCIPLINE_NAMES: Record<Discipline, string> = {
   civil_stormwater: 'Civil / stormwater',
 };
 
-export function docInfo(id: DocumentId): DocInfo {
+/** What the name of some documents depends on. */
+export interface DocContext {
+  /** The building permit uses the commercial and multi-family form (S32), not S01. */
+  mfcForm?: boolean;
+  homeWarranty?: HomeWarrantyRoute | 'covered' | null;
+}
+
+const HOME_WARRANTY: Record<HomeWarrantyRoute, DocInfo> = {
+  licensed_builder: d('New home warranty registration (licensed residential builder)', 'A new home built by a licensed residential builder needs home-warranty insurance and the BC Housing New Home Registration before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  owner_builder: d('Owner Builder Authorization (BC Housing)', 'An owner-builder needs the Owner Builder Authorization from BC Housing before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  exempt: d('Proof of exemption from home-warranty insurance', 'BC Housing decides whether a new home is exempt. Send its confirmation before the permit is issued.', 'permits_inspections', 'beforeIssuance'),
+  unknown: d('New home warranty registration, Owner Builder Authorization or proof of exemption', 'Every new home needs one of these from BC Housing before the permit is issued: home-warranty registration by a licensed builder, an Owner Builder Authorization, or proof of an exemption.', 'permits_inspections', 'beforeIssuance'),
+};
+
+export function docInfo(id: DocumentId, ctx: DocContext = {}): DocInfo {
+  if (id === 'application-form') {
+    return ctx.mfcForm
+      ? d('Building Permit Application Form – Commercial & Multi-Family', GENERATED_WHY, 'permits_inspections', 'generated')
+      : d('Building Permit Application Form – Single Family & Duplex', GENERATED_WHY, 'permits_inspections', 'generated');
+  }
+  if (id === 'home-warranty' && ctx.homeWarranty && ctx.homeWarranty !== 'covered') return HOME_WARRANTY[ctx.homeWarranty];
   if (id.startsWith('rp:')) {
     const disc = id.slice(3) as Discipline;
     const n = DISCIPLINE_NAMES[disc] ?? disc;
@@ -222,7 +245,7 @@ export const WARN_TEXT: Record<WarningId, string> = {
 };
 
 export const NEXT_INFO: Record<NextStepId, { when: NextStepItem['when']; text: string }> = {
-  'abatement-after-permit': { when: 'afterIssuance', text: 'If the survey finds asbestos or lead, a qualified contractor must remove it safely before any demolition or renovation work touches it.' },
+  'abatement-after-permit': { when: 'afterIssuance', text: 'If the hazardous materials survey finds asbestos or lead, a qualified contractor must remove it safely before the work disturbs it.' },
   'site-conditions': { when: 'duringConstruction', text: 'Keep the site safe, tidy and within construction hours.' },
   'rp-change-notice': { when: 'duringConstruction', text: 'Tell the District in writing if a Registered Professional changes.' },
   'tree-protection-barriers': { when: 'afterIssuance', text: 'Install tree protection barriers before work starts.' },
@@ -243,9 +266,9 @@ export const NEXT_INFO: Record<NextStepId, { when: NextStepItem['when']; text: s
   'planning-acceptance-before-final': { when: 'beforeInspection', text: 'Planning must accept the development permit conditions before the final inspection.' },
   'dcc-payment': { when: 'beforeIssuance', text: 'Pay Development Cost Charges before the permit is issued.' },
   'trade-permits-sequencing': { when: 'afterIssuance', text: 'Trade permits follow the building permit on major projects.' },
-  'ti-trade-permits': { when: 'beforeInspection', text: 'Get the trade permits the tenant improvement needs.' },
+  'ti-trade-permits': { when: 'beforeInspection', text: 'Get the electrical, plumbing and sprinkler permits for the trade work in the tenant improvement before those inspections.' },
   'tenant-business-licence': { when: 'afterFinal', text: 'The tenant needs a business licence.' },
-  'bc-hydro-service': { when: 'afterIssuance', text: 'Arrange the new or relocated service with BC Hydro.' },
+  'bc-hydro-service': { when: 'beforeIssuance', text: 'Before any service equipment is installed, contact BC Hydro about the service location and feed, and tell the District.' },
   'annual-electrical-permit': { when: 'beforeOccupancy', text: 'Large buildings may need an annual electrical operating permit.' },
   'standpipes-during-construction': { when: 'duringConstruction', text: 'Standpipes must be in service as the building rises.' },
   'sprinkler-certificates': { when: 'beforeOccupancy', text: 'Submit the sprinkler test certificates before occupancy.' },

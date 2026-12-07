@@ -7,7 +7,7 @@
 import type { QuestionField, QuestionItem, RowId } from './contract';
 import { QUESTION_PROMPTS } from './catalogue';
 import type { Ctx, Out } from './engine';
-import { homeownerAllowed } from './derive';
+import { combinableWork, homeownerAllowed } from './derive';
 
 /** Building-permit work that can be all inside the building (workflow audit M12): asks `interior_only` first. */
 export const INTERIOR_WORK = ['alteration_interior', 'tenant_improvement', 'repair', 'secondary_suite'] as const;
@@ -33,10 +33,13 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   // M12: interior-type work asks "is it all inside?" first; the site, tree, creek and variance questions
   // follow only for 'no' or 'not sure' (stricter reading), and a 'yes' is flagged for staff (interior-only-work).
   const interior = c.isBP && workIn(...INTERIOR_WORK);
-  const site = !interior || A.interior_only === 'no' || A.interior_only === 'unknown';
+  const site = c.SITE;
+  void interior;
 
   ask('building_type', c.isBP || c.isTrade, byPermit(['BP-ALL-001'], ['EL-001'], ['MECH-002']));
   ask('work', c.isBP, ['BP-ALL-001']);
+  // C2: other types of work on the same permit (S01 A31), when the primary work can take any.
+  ask('additional_works', c.isBP && combinableWork(A.work).length > 0, ['BP-ALL-001']);
   // EL-011: a trade permit needs to know whether it is renovation work in a (possibly) pre-1990 building.
   const yearUnknown = P === null || P.year_built === null;
   ask('work', c.isTrade && (c.pre1990 !== null || (yearUnknown && A.built_pre_1990 === undefined)), ['EL-011']);
@@ -44,10 +47,17 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('code_part', c.isBP && c.MFC, ['BP-ALL-010']);
   ask('occupancy_classes', c.MFC_FORM, ['BP-MFC-001']);
   ask(['business_name', 'operation_type'], c.isBP && (c.type('commercial', 'institutional', 'industrial') || c.TI), ['BP-MFC-001']);
-  ask('interior_only', interior, ['PRE-ENV', 'BP-ALL-023', 'BP-ALL-024', 'BP-ALL-009']);
+  // M10: "Alteration: interior only" already says the work is inside, so interior_only is implied there.
+  ask('interior_only', c.isBP && workIn('tenant_improvement', 'repair', 'secondary_suite'), ['PRE-ENV', 'BP-ALL-023', 'BP-ALL-024', 'BP-ALL-009']);
   if (yearUnknown && !noBuilding) {
     ask('built_pre_1990', c.isBP && RENO, ['BP-ALL-019']);
     ask('built_pre_1990', c.demolition, ['DEMO-011']);
+  }
+  // m15: the year on the record is the main building's; for a garage or other outbuilding it is asked.
+  if (c.minorDemolition) {
+    ask('built_pre_1990', true, ['DEMO-011']);
+  }
+  if (yearUnknown && !noBuilding) {
     ask('built_pre_1990', c.isTrade && (A.work === undefined || RENO), ['EL-011']);
   }
   ask('hazmat_acknowledged', c.MFC_FORM && c.pre1990 && RENO && !noBuilding, ['BP-ALL-019']);
@@ -61,7 +71,9 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask(['creek_on_site', 'within_15m_top_of_bank'], (c.isBP && site) || c.isDEMO, c.isBP ? ['BP-SFD-032', 'PRE-ENV'] : ['DEMO-002', 'PRE-ENV']);
   ask(['wildfire_dpa', 'foreshore_dpa'], P === null && (c.isBP || c.isDEMO), ['BP-SFD-032']);
   ask('wildfire_covenant', c.isBP && c.wildfireDpa && workIn('new'), ['PRE-WF']);
-  ask('within_15m_natural_boundary_ocean', c.isBP && c.foreshoreDpa, ['PRE-FS']);
+  // M10: not for work the applicant said is all inside the building.
+  const allInside = c.INTERIOR && c.interiorOnly === 'yes';
+  ask('within_15m_natural_boundary_ocean', c.isBP && c.foreshoreDpa && !allInside, ['PRE-FS']);
   ask('in_lower_caulfeild_hca',
     c.isBP && (P === null || P.neighbourhood === 'Caulfeild') && P?.heritage_status !== 'lower_caulfeild_hca', ['PRE-HER-LC']);
   ask('form_character_dpa', c.isBP && c.MFC && site && (P === null || P.dpa_codes === null), ['PRE-FC']);
@@ -89,7 +101,8 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('envelope_nonprescriptive', c.isBP && c.codePart === 9 && workIn('new', 'addition', 'alteration_exterior', 'alteration_both'), ['BP-SFD-012']);
   ask('energy_path', c.isBP && workIn('new') && c.codePart === 9 && !c.type('accessory'), ['BP-SFD-014', 'BP-SFD-015']);
   ask('energy_lces', c.MFC_NEW_ADD && c.codePart === 3, ['BP-MFC-035']);
-  ask('residential_hpa_applies', c.isBP && ((workIn('new') && c.dwellingType) || c.SS), ['BP-ALL-016']);
+  // M8: who builds the new home (licensed builder, owner-builder, exempt); every route has a document.
+  ask('home_warranty_route', c.isBP && ((workIn('new') && c.dwellingType) || c.SS), ['BP-ALL-016']);
   ask('cp_program', c.isBP && c.MFC && workIn('new') && c.codePart === 3, ['BP-MFC-008']);
   ask('contaminated_soils', c.MFC_NEW_ADD || yesB('cp_program'), ['BP-MFC-004', 'BP-MFC-008']);
   ask('registered_professionals', c.isBP, [c.MFC_FORM ? 'BP-MFC-007' : 'BP-SFD-011']);
@@ -123,7 +136,12 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('grease_interceptor',
     (c.MFC_FORM && nonResidentialUse) || (c.isMECH && mechScope === undefined && c.type('commercial', 'institutional', 'industrial')), ['BP-MFC-039']);
   ask('change_of_use', c.TI || c.MFC_TI || c.MFC_OTHER, ['BP-TI-006']);
-  ask('awning_over_public_property', c.isBP && c.type('commercial'), ['BP-MFC-020']);
+  ask('awning_over_public_property', c.isBP && c.type('commercial') && !allInside, ['BP-MFC-020']);
+  // M7: trade work inside a building-permit project, each needing its own District permit.
+  ask('trade_work', c.isBP && RENO, c.TI ? ['BP-TI-004'] : ['EL-001', 'MECH-001', 'SPR-001']);
+  // M9: what a deck or pool is (for the drawings and the description).
+  ask(['deck_height_m', 'deck_area_m2'], c.isBP && workIn('deck'), ['BP-SFD-003']);
+  ask('pool_type', c.POOL, ['BP-POOL-001']);
   ask('water_penetration_repair', c.isBP && c.type('multi_family') && workIn('repair'), ['F-BP-R2']);
   ask('solar_type', c.SOLAR, ['BP-SOL-002', 'BP-SOL-003']);
   ask('solar_plumbing_altered', c.SOLAR && (A.solar_type === 'hot_water' || A.solar_type === 'both'), ['BP-SOL-003']);
@@ -151,7 +169,13 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   // M9: the standpipe and device count (F-SP-2) is a sprinkler-permit input.
   ask('mech', c.isSPR, ['F-SP-2']);
   ask(['drainage_work', 'lawn_sprinkler_backflow', 'geothermal'], c.isBP && workIn('new', 'addition'), ['MECH-007', 'MECH-010', 'MECH-011']);
-  ask(['new_sprinkler_system', 'sprinkler_heads_new_or_relocated'], c.isSPR, ['SPR-002', 'F-SP-1']);
+  // m10: a sprinkler permit in a new building is a new system (not asked).
+  ask('new_sprinkler_system', c.isSPR && !workIn('new'), ['SPR-002']);
+  ask('sprinkler_heads_new_or_relocated', c.isSPR, ['SPR-002', 'F-SP-1']);
+  // M13: a trade permit in a building being built under a building permit names that permit.
+  ask('related_bp_number', c.isTrade && workIn('new'), [c.isEL ? 'EL-001' : 'MECH-001']);
+  // M6: trade work in an existing pre-1990 (or possibly pre-1990) building: does it disturb building materials?
+  ask('trade_opens_building', c.isTrade && RENO && c.pre1990 !== null, ['EL-011']);
   // m1: gas work on a building or plumbing permit, and on an electrical permit with a heat pump or generator.
   const elGasEquipment = elScope !== undefined ? elScope.includes('heat_pump') || elScope.includes('generator') : yesB('heat_pump_generator_ac_ev');
   ask('gas_work', c.isBP || c.isMECH || (c.isEL && elGasEquipment), ['GAS-001']);

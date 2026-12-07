@@ -23,6 +23,14 @@ export const smallWorks: RuleModule = {
   documents(c: Ctx, out: Out) {
     out.doc('site-survey', 'BP-ACC-003', and(c.ACC, c.yes('protected_trees_to_cut')));
     out.doc('site-plan', 'BP-RW-003', bool(c.RW));
+    // Applicant review M9: a deck or pool on a house lot. BP-SFD-003 (site plan "must show ... decks") and
+    // BP-SFD-004/006 (plans, cross sections) apply to house work (BP-SFD-ALT); whether a deck or pool counts
+    // as house work is not clear (§16 item 14), so the stricter reading is applied and flagged.
+    const deckPool = c.isBP && c.work('deck', 'pool_new', 'pool_repair');
+    const dpNote = { flag: true, note: 'A deck or pool is not named in the District drawing list for house work. Staff will confirm the drawings they need.' };
+    out.doc('site-plan', 'BP-SFD-003', bool(deckPool), dpNote);
+    out.doc('cross-sections', 'BP-SFD-006', bool(deckPool), dpNote);
+    out.doc('floor-roof-plans', 'BP-SFD-004', bool(c.isBP && c.work('deck')), dpNote);
     out.doc('pool-rp-opinion', 'BP-POOL-002', bool(c.POOL));
     out.doc('solar-drawings', 'BP-SOL-004', bool(c.SOLAR));
     out.doc('solar-electrical-drawings', 'BP-SOL-002', bool(c.SOLAR && (c.A.solar_type === 'pv' || c.A.solar_type === 'both')));

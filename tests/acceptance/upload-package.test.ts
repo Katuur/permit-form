@@ -219,7 +219,11 @@ describe('buildPackage', () => {
     const entries = unzipSync(r.zip);
     const names = Object.keys(entries).sort();
     const expectedUploads = r.manifest.uploads.map((u) => u.path);
-    expect(names).toEqual(['manifest.json', 'summary.html', ...expectedUploads].sort());
+    // Applicant review C1: the District application forms are written into forms/ (no upload).
+    const forms = r.manifest.generatedForms.map((f) => f.path);
+    expect(forms).toEqual(['forms/S01-building-permit-application.html']);
+    expect(names).toEqual(['manifest.json', 'summary.html', ...forms, ...expectedUploads].sort());
+    expect(strFromU8(entries['forms/S01-building-permit-application.html'] ?? new Uint8Array())).toContain('Building Permit Application Form');
     expect(expectedUploads).toContain('uploads/site-survey/01-site-survey-final.pdf');
     for (const u of r.manifest.uploads) expect(u.path).toMatch(/^uploads\/[a-z0-9-]+\/\d\d-[a-z0-9._-]+\.pdf$/);
 

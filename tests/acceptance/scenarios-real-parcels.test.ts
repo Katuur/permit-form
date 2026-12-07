@@ -42,7 +42,7 @@ describe('Scenario 1 — RS3 wildfire lot, 1935 11th Place (row 0, built 1979): 
       // F-DEP-2 = 0.0075 × 1,200,000 = 9,000
       hasFee('F-DEP-2', { amount: 9000 }),
       hasFee('F-DEMO-2', { amount: 2015 }), noFee('F-DEP-5'));
-    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'MECH:related', 'SPR:related']);
+    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'EL:related', 'MECH:related', 'SPR:related']); // M7: new building → electrical permit
     expect(preSet(e)).toEqual(['PRE-WF']);
   });
   it('[-PRE-WF] with a s.219 wildfire covenant on title: no wildfire DP', () =>
@@ -149,14 +149,15 @@ describe('Scenario 5 — commercial C1, 2170 Marine Drive (row 15548, built 1965
       hasDoc('owner-acknowledgement-part3', { flag: { q: ['Q-GEN-1'], unsure: [] } }),
       hasDoc('vch-approval'), hasDoc('grease-interceptor-letter'),
       noDoc('mfc-drawing-sets'), noDoc('site-survey'), noDoc('housing-form-new'),
-      hasWarn('change-of-use'), hasWarn('site-disclosure-may-apply'),
+      hasWarn('change-of-use'), noWarn('site-disclosure-may-apply'), // m4: no site or soil work in a TI
       hasNext('ti-trade-permits'), hasNext('tenant-business-licence'), hasNext('final-package-part3'), hasNext('fire-safety-plan'),
       // F(150,000) = 150 + 14.70 × ceilK(144,999) = 150 + 14.70 × 145 = 2,281.50
       hasFee('F-BP-1', { amount: 2281.5 }), hasFee('F-BP-2', { amount: 1140.75 }),
       // F-DEP-4 = min(1,000, max(500, 1,125)) = 1,000; F-FIRE = max(150, 165) = 165
       hasFee('F-DEP-4', { amount: 1000 }), hasFee('F-FIRE', { amount: 165 }),
       hasFee('F-BP-R3', { amount: null, inputs: { max: 500 } }));
-    expect(permitSet(e)).toEqual(['BP:primary']);
+    // Applicant review M7: the grease interceptor is plumbing, so the related plumbing permit is listed.
+    expect(permitSet(e)).toEqual(['BP:primary', 'MECH:related']);
     expect(preSet(e)).toEqual([]);
   });
 });
@@ -207,7 +208,7 @@ describe('Scenario 7 — multi-family RM1, 150 21st Street (row 743, built 1962)
     for (const d of ['architectural', 'structural', 'mechanical', 'plumbing', 'fire_suppression', 'electrical', 'geotechnical', 'landscaping']) {
       expect(docIds(e), d).toContain(`rp:${d}`);
     }
-    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'MECH:related', 'SPR:related']);
+    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'EL:related', 'MECH:related', 'SPR:related']); // M7: new building → electrical permit
     expect(preSet(e)).toEqual(['PRE-FC']);
   });
 });
@@ -255,7 +256,7 @@ describe('Scenario 9 — worked example A on 437 11th Street (row 5, RS5, built 
       'swmp', 'esc-plan', 'tmp', 'site-servicing-plan', 'landscape-plan', 'landscape-estimate', 'driveway-plan',
       'construction-fire-safety-plan', 'site-class-letter', 'owner-acknowledgement-part3', 'radio-amplification-loi',
     ]));
-    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'MECH:related', 'SPR:related']);
+    expect(permitSet(e)).toEqual(['BP:primary', 'DEMO:related', 'EL:related', 'MECH:related', 'SPR:related']); // M7: new building → electrical permit
     expect(preSet(e)).toEqual([]);
     expect(e.departments.map((d) => d.id).sort()).toEqual(['fire', 'land_development', 'permits_inspections', 'planning']);
   });
@@ -270,7 +271,7 @@ describe('Scenario 10 — vacant RS3 lot, 7255 Arbutus Place (row 2225): new hou
       hasDoc('housing-form-new'), hasDoc('step-code'), hasDoc('landscape-plan'),
       // F(1,500,000) = 10,439 + 11.60 × ceilK(749,999) = 10,439 + 8,700 = 19,139; deposit 0.0075 × 1.5M = 11,250
       hasFee('F-BP-1', { amount: 19_139 }), hasFee('F-DEP-2', { amount: 11_250 }), noFee('F-DEMO-2'));
-    expect(permitSet(e)).toEqual(['BP:primary', 'MECH:related', 'SPR:related']);
+    expect(permitSet(e)).toEqual(['BP:primary', 'EL:related', 'MECH:related', 'SPR:related']); // M7
     expect(preSet(e)).toEqual([]);
   });
 });

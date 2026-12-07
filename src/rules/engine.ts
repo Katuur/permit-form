@@ -14,6 +14,7 @@ import type {
   Answers,
   DepartmentId,
   DocumentId,
+  HomeWarrantyRoute,
   NextStepId,
   Parcel,
   PermitId,
@@ -42,6 +43,8 @@ export interface Branch {
   /** Flag with no Q id (medium/low confidence, stricter reading, NEEDS-STAFF). */
   flag?: boolean;
   unsure?: Field[];
+  /** Plain-language reason staff must confirm this branch (shown to the applicant with the "Staff to confirm" badge). */
+  note?: string;
 }
 
 export interface Contribution {
@@ -49,6 +52,7 @@ export interface Contribution {
   flag: boolean;
   q: Q[];
   unsure: Field[];
+  notes: string[];
 }
 
 const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
@@ -56,7 +60,7 @@ const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
 export function contribution(row: RowId, hit: Field[] = [], b: Branch = {}): Contribution {
   const q = uniq(b.q ?? []);
   const unsure = uniq([...hit, ...(b.unsure ?? [])]);
-  return { row, q, unsure, flag: Boolean(b.flag) || q.length > 0 || unsure.length > 0 };
+  return { row, q, unsure, notes: b.note ? [b.note] : [], flag: Boolean(b.flag) || q.length > 0 || unsure.length > 0 };
 }
 
 // ---------------------------------------------------------------- Hit algebra
@@ -108,6 +112,8 @@ export function expandScopes(A: Answers): Answers {
     out.el_temporary_service = yn(s.has('temporary_service'));
     out.is_heat_pump_only = yn(s.size === 1 && s.has('heat_pump'));
   }
+  // m10: a sprinkler permit in a new building is a new sprinkler system.
+  if (A.permit === 'SPR' && A.work === 'new' && A.new_sprinkler_system === undefined) out.new_sprinkler_system = 'yes';
   if (A.permit === 'MECH' && Array.isArray(A.mech_scope)) {
     const s = new Set(A.mech_scope);
     out.drainage_work = yn(s.has('drainage'));
@@ -122,6 +128,19 @@ export function expandScopes(A: Answers): Answers {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- home warranty (BP-ALL-016)
+
+/**
+ * Who builds the new home (applicant review M8): the `home_warranty_route` answer, else the older yes/no
+ * `residential_hpa_applies` ('yes' = covered, route not given; 'unknown' = not sure). null = no document.
+ */
+export function homeWarrantyRoute(A: Answers): HomeWarrantyRoute | 'covered' | null {
+  if (A.home_warranty_route !== undefined) return A.home_warranty_route;
+  if (A.residential_hpa_applies === 'yes') return 'covered';
+  if (A.residential_hpa_applies === 'unknown') return 'unknown';
+  return null;
 }
 
 // ---------------------------------------------------------------- context
@@ -176,6 +195,17 @@ export interface Ctx {
   MFC_FORM: boolean;
   demolition: Hit;
   separateDemo: boolean;
+  /**
+   * m15: a separate demolition of a garage, outbuilding, retaining wall or other structure on a lot whose
+   * record year is the main building's: the year is asked (`built_pre_1990`) instead of read from the record.
+   */
+  minorDemolition: boolean;
+  /** M10: the work is all inside: the answer, or implied by "Alteration: interior only". */
+  interiorOnly: YesNoUnknown | undefined;
+  /** Interior-type building-permit work (`INTERIOR` in §2.4). */
+  INTERIOR: boolean;
+  /** The site, tree, creek and variance questions apply (`SITE` in §2.4). */
+  SITE: boolean;
   pre1990: Hit;
   /** 3 or 9 per §2.4. */
   codePart: 3 | 9;
@@ -226,7 +256,6 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
   const work = (...ws: NonNullable<Answers['work']>[]) => A.work !== undefined && ws.includes(A.work);
   const type = (...ts: NonNullable<Answers['building_type']>[]) => A.building_type !== undefined && ts.includes(A.building_type);
   const V = num('construction_value');
-  const D = deriveFromParcel(P);
 
   const SFDTYPE = type('sfd', 'duplex', 'coach_house');
   const S01TYPE = type('sfd', 'duplex', 'coach_house', 'accessory');
@@ -244,12 +273,19 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
   }
 
   const demolition = isDEMO ? T : isBP ? or(yes('demolish_existing'), work('demolition_only')) : F;
-  const pre1990: Hit = P !== null && P.year_built !== null ? bool(P.year_built < 1990) : yes('built_pre_1990');
+  const D0 = deriveFromParcel(P);
+  const minorStructure = ['garage_carport', 'accessory', 'retaining_wall', 'other'].includes(A.demolition_structure ?? '');
+  const minorDemolition = isDEMO && minorStructure && P !== null && P.year_built !== null && D0.existing !== 'outbuilding_only';
+  const pre1990: Hit = P !== null && P.year_built !== null && !minorDemolition ? bool(P.year_built < 1990) : yes('built_pre_1990');
+  const INTERIOR = isBP && work('alteration_interior', 'tenant_improvement', 'repair', 'secondary_suite');
+  const interiorOnly: YesNoUnknown | undefined = A.interior_only ?? (isBP && work('alteration_interior') ? 'yes' : undefined);
+  const SITE = !INTERIOR || interiorOnly === 'no' || interiorOnly === 'unknown';
   const dpa = (code: string): boolean | 'unknown' => (P === null || P.dpa_codes === null ? 'unknown' : P.dpa_codes.includes(code));
   const newUnits = num('new_dwelling_units');
   const solarHotWater: YesNoUnknown | undefined =
     A.solar_hot_water ?? (A.solar_type === 'hot_water' || A.solar_type === 'both' ? 'yes' : A.solar_type === 'pv' ? 'no' : undefined);
 
+  const D = D0;
   const ctx: Ctx = {
     A,
     P,
@@ -290,6 +326,10 @@ export function makeCtx(P: Parcel | null, A: Answers): Ctx {
     MFC_FORM: isBP && (MFC || work('tenant_improvement')),
     demolition,
     separateDemo: isDEMO,
+    minorDemolition,
+    interiorOnly,
+    INTERIOR,
+    SITE,
     pre1990,
     codePart,
     cpUnsure,
@@ -359,6 +399,14 @@ class Store<K, M> {
   }
 }
 
+/**
+ * The District application forms the online form replaces (applicant review C1): written from the
+ * answers into the package (`when: 'generated'`), never a required upload. Every contribution is flagged,
+ * because the District may still ask for its own signed paper form.
+ */
+export const GENERATED_FORMS: readonly DocumentId[] = ['application-form', 'demolition-application-form', 'electrical-application-form', 'mechanical-application-form'];
+export const GENERATED_FORM_NOTE = 'This online application takes the place of the paper form. The District may still ask you to sign its paper form; staff will confirm.';
+
 /** Output collector. Each emit names the matrix row (and branch flags) that fired. */
 export class Out {
   readonly permits = new Store<PermitId, PermitMeta>();
@@ -371,7 +419,8 @@ export class Out {
     if (hit) this.permits.add(id, contribution(row, hit, b), meta, (old) => old);
   }
   doc(id: DocumentId, row: RowId, hit: Hit, b: Branch = {}): void {
-    if (hit) this.docs.add(id, contribution(row, hit, b), {});
+    const branch = GENERATED_FORMS.includes(id) ? { ...b, flag: true, note: b.note ?? GENERATED_FORM_NOTE } : b;
+    if (hit) this.docs.add(id, contribution(row, hit, branch), {});
   }
   pre(id: PrerequisiteId, row: RowId, hit: Hit, meta: PreMeta, b: Branch = {}): void {
     if (hit)
@@ -406,6 +455,7 @@ export interface TraceFields {
   questionIds: Q[];
   unsureAnswers: Field[];
   sourceRefs: string[];
+  staffNotes?: string[];
 }
 
 export function sourcesOf(rows: readonly RowId[]): string[] {
@@ -416,12 +466,14 @@ export function sourcesOf(rows: readonly RowId[]): string[] {
 export function trace(contribs: readonly Contribution[], context: readonly RowId[] = []): TraceFields {
   const rowIds = uniq([...contribs.map((c) => c.row), ...context]);
   const staffToConfirm = contribs.length > 0 && contribs.every((c) => c.flag);
+  const notes = staffToConfirm ? uniq(contribs.flatMap((c) => c.notes)) : [];
   return {
     rowIds,
     staffToConfirm,
     questionIds: staffToConfirm ? uniq(contribs.flatMap((c) => c.q)) : [],
     unsureAnswers: staffToConfirm ? uniq(contribs.flatMap((c) => c.unsure)) : [],
     sourceRefs: sourcesOf(rowIds),
+    ...(notes.length ? { staffNotes: notes } : {}),
   };
 }
 

@@ -92,7 +92,8 @@ export const sfd: RuleModule = {
   guidance(c: Ctx, out: Out) {
     out.warn('grinder-pump', 'BP-SFD-028', c.yes('grinder_pump'), { severity: 'info' }, { q: ['Q-SFD-4'] });
     out.warn('zoning-precheck', 'BP-SFD-036', bool(c.isBP && c.type('sfd', 'duplex') && c.work('new', 'addition')), { severity: 'info' }, { q: ['Q-ZON-1'] });
-    out.warn('climatic-data', 'BP-SFD-037', bool(c.isBP && !c.work('demolition_only')), { severity: 'info' }, { flag: true });
+    // m4: snow and wind loads matter for structural and outside work, not work inside a building.
+    out.warn('climatic-data', 'BP-SFD-037', bool(c.isBP && !c.work('demolition_only') && c.SITE), { severity: 'info' }, { flag: true });
     out.warn('energy-target', 'BP-SFD-016', bool(c.isBP && c.work('new')), { severity: 'info' });
     out.warn('energy-target', 'BP-CH-004', bool(c.isBP && c.work('new') && c.CH), { severity: 'info' });
 

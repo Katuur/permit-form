@@ -71,8 +71,10 @@ describe('C6: vacant lot, 7255 Arbutus Place', () => {
 
 describe('C3, M12, M13: condo unit, 201-475 13th Street', () => {
   const reno: Answers = { permit: 'BP', building_type: 'multi_family', work: 'alteration_interior', construction_value: 60_000, applicant_role: 'owner' };
-  it('interior renovation asks "all inside?" first; no creek, tree, excavation, driveway, District land or variance questions yet', () =>
-    expectEv(condo(), reno, asks('interior_only'), notAsks('creek_on_site'), notAsks('protected_trees_to_cut'), notAsks('excavation'),
+  // Applicant review M10: "Alteration: interior only" already says the work is inside, so interior_only
+  // is implied (not asked again); a repair still asks it.
+  it('interior renovation: "all inside" implied; no creek, tree, excavation, driveway, District land or variance questions', () =>
+    expectEv(condo(), reno, notAsks('interior_only'), notAsks('creek_on_site'), notAsks('protected_trees_to_cut'), notAsks('excavation'),
       notAsks('driveway_change'), notAsks('work_on_district_land'), notAsks('variance'), notAsks('form_character_dpa'), asks('street_occupancy')));
   it('all inside: still none of those, and staff are told (flagged)', () =>
     expectEv(condo(), { ...reno, interior_only: 'yes' }, notAsks('creek_on_site'), notAsks('variance'),

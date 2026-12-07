@@ -52,10 +52,12 @@ export const records: RuleModule = {
     out.warn('work-type-mismatch', 'BP-ALL-001', bool(c.isBP && workTypeConflict(w, A.building_type)), { severity: 'stop' });
 
     // M12: interior-only work skipped the site questions; staff confirm (stricter reading is to ask them).
+    // PRE-ENV is cited only when the applicant said so: for "Alteration: interior only" (interior_only
+    // implied, M10) the NE13 exemption for interior renovations already settles PRE-ENV.
     out.warn('interior-only-work', 'PRE-ENV',
       bool(c.isBP && c.work(...INTERIOR_WORK) && A.interior_only === 'yes'), { severity: 'info' }, flagged);
     out.warn('interior-only-work', 'BP-ALL-023',
-      bool(c.isBP && c.work(...INTERIOR_WORK) && A.interior_only === 'yes'), { severity: 'info' }, flagged);
+      bool(c.isBP && c.work(...INTERIOR_WORK) && c.interiorOnly === 'yes'), { severity: 'info' }, flagged);
 
     // C5: homeowner permit on a duplex, coach house or bare-land strata lot: staff confirm.
     out.warn('homeowner-permit-check', c.isEL ? 'EL-007' : 'MECH-006',

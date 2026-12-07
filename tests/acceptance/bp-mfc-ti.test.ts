@@ -15,7 +15,7 @@ const S32_DISCIPLINES = ['architectural', 'structural', 'mechanical', 'plumbing'
 
 describe('BP-MFC-001 / BP-TI-001 S32 application form', () => {
   it('[+BP-MFC-001] [-BP-TI-001] new commercial building', () =>
-    expectEv(P, COM_NEW3, hasDoc('application-form', { flag: false, rows: ['BP-ALL-001', 'BP-MFC-001'], notRows: ['BP-TI-001'] })));
+    expectEv(P, COM_NEW3, hasDoc('application-form', { flag: true, rows: ['BP-ALL-001', 'BP-MFC-001'], notRows: ['BP-TI-001'] }) /* C1: generated, flagged */));
   it('[+BP-MFC-001] [+BP-TI-001] tenant improvement', () =>
     expectEv(P, COM_TI9, hasDoc('application-form', { rows: ['BP-MFC-001', 'BP-TI-001'] })));
   it('[+BP-MFC-001] [+BP-TI-001] TI declared on an SFD building type still uses S32', () =>
@@ -180,7 +180,7 @@ describe('BP-MFC-019 strata approval', () => {
 
 describe('BP-MFC-020 awnings', () => {
   it('[+BP-MFC-020] commercial awning over public property', () =>
-    expectEv(P, { ...COM_TI9, awning_over_public_property: 'yes' }, hasDoc('awning-encroachment', { department: 'land_development', rows: ['BP-MFC-020'] }), asks('awning_over_public_property')));
+    expectEv(P, { ...COM_TI9, interior_only: 'no', awning_over_public_property: 'yes' }, hasDoc('awning-encroachment', { department: 'land_development', rows: ['BP-MFC-020'] }), asks('awning_over_public_property')));
   it('[-BP-MFC-020] multi-family "awning" answer is ignored', () =>
     expectEv(P, mf({ work: 'alteration_exterior', code_part: 9, awning_over_public_property: 'yes' }), noDoc('awning-encroachment'), notAsks('awning_over_public_property')));
 });

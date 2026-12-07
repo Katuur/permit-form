@@ -106,6 +106,7 @@ export const WHEN_LABELS: Record<DocumentWhen, string> = {
   application: 'Upload with this application',
   beforeIssuance: 'Needed before the permit is issued',
   beforeInspection: 'Needed before an inspection',
+  generated: 'Written from your answers',
 };
 
 export const GATE_LABELS: Record<PrerequisiteItem['gate'], string> = {

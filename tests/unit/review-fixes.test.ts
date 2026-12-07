@@ -81,7 +81,7 @@ describe('C4: zip directories cannot escape uploads/', () => {
     if (!r.ok) return;
     for (const name of Object.keys(unzipSync(r.zip))) {
       expect(name.split('/')).not.toContain('..');
-      expect(name).toMatch(/^(manifest\.json|summary\.html|uploads\/[a-z0-9._-]+\/[a-z0-9._-]+)$/);
+      expect(name).toMatch(/^(manifest\.json|summary\.html|forms\/S\d\d-[a-z0-9-]+\.html|uploads\/[a-z0-9._-]+\/[a-z0-9._-]+)$/);
     }
   });
 });

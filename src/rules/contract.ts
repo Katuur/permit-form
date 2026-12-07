@@ -50,7 +50,10 @@ export const BUILDING_TYPES: readonly BuildingType[] = [
   'sfd', 'duplex', 'coach_house', 'multi_family', 'commercial', 'institutional', 'industrial', 'accessory',
 ];
 
-/** `ans.work`. One primary scope per application. */
+/**
+ * `ans.work`: the primary scope. Further scopes of the same building permit go in
+ * `ans.additional_works` (S01 A31 lets the applicant tick several; applicant review C2).
+ */
 export type WorkType =
   | 'new'
   | 'addition'
@@ -146,6 +149,13 @@ export type MechScope =
 export const MECH_SCOPES: readonly MechScope[] = [
   'fixtures', 'repipe', 'drainage', 'water_service', 'hydronic', 'geothermal', 'lawn_sprinkler', 'grease_interceptor',
 ];
+/** Trade work inside a building-permit project (`ans.trade_work`; applicant review M7). */
+export type TradeWork = 'electrical' | 'plumbing' | 'sprinklers';
+export const TRADE_WORKS: readonly TradeWork[] = ['electrical', 'plumbing', 'sprinklers'];
+/** Who builds a new home (`ans.home_warranty_route`; BP-ALL-016). */
+export type HomeWarrantyRoute = 'licensed_builder' | 'owner_builder' | 'exempt' | 'unknown';
+/** Pool type (`ans.pool_type`). */
+export type PoolType = 'in_ground' | 'above_ground' | 'hot_tub';
 /** Where a value shown as "From District records" ended up (workflow audit m8). */
 export interface RecordSource {
   field: QuestionField;
@@ -302,7 +312,19 @@ export interface Answers {
   permit?: PermitType;
   building_type?: BuildingType;
   work?: WorkType;
+  /**
+   * Other types of work in the same building permit (S01 A31 multi-select; applicant review C2), e.g. a
+   * pool with a deck, or a suite with an addition. Only combinations `combinableWork` allows are read;
+   * requirements are the union of each work's requirements (RULES-CONTRACT.md §2.5). Building permits only.
+   */
+  additional_works?: WorkType[];
   description?: string;
+  /**
+   * The generated summary the applicant's edited `description` was based on (applicant review M11). When
+   * the summary written from the current answers differs, the form warns that the description may be out
+   * of date. Not used by any rule. (engineer-added, UI)
+   */
+  description_basis?: string;
   applicant_role?: ApplicantRole;
   applicant?: Person;
   owners?: Owner[];
@@ -341,6 +363,38 @@ export interface Answers {
   trade_where?: TradeWhere;
   /** The contractor is the applicant (contractor details copied from the applicant). Not used by any rule. (engineer-added, UI) */
   contractor_is_applicant?: boolean;
+  /** Owner 1 is the applicant (an owner applying; applicant review M3). Not used by any rule. (engineer-added, UI) */
+  owner_is_applicant?: boolean;
+  /** The architect or designer is the applicant (applicant review M3). Not used by any rule. (engineer-added, UI) */
+  designer_is_applicant?: boolean;
+  /**
+   * Trade permit in a new building under construction: the building permit number, if issued
+   * (applicant review M13; S46/S51 ask for the construction address and description). Not used by any
+   * rule. (engineer-added)
+   */
+  related_bp_number?: string;
+  /**
+   * Trade permit in an existing building: will the work open walls, ceilings or floors or remove
+   * building materials? This is what makes trade work "renovation work" for the hazmat survey (EL-011,
+   * applicant review M6). 'no' = no survey; 'yes' / 'unknown' = survey, flagged Q-HAZ-2. (engineer-added)
+   */
+  trade_opens_building?: YesNoUnknown;
+  /**
+   * Building permit for work on an existing building: the trade work it includes, each of which needs its
+   * own District permit (BP-TI-004, MECH-001, EL-001, SPR-001; applicant review M7). An empty list = none.
+   * (engineer-added)
+   */
+  trade_work?: TradeWork[];
+  /**
+   * Who builds the new home (Homeowner Protection Act; BP-ALL-016; applicant review M8). Replaces the
+   * yes/no `residential_hpa_applies` (still read when this is absent). (engineer-added)
+   */
+  home_warranty_route?: HomeWarrantyRoute;
+  /** Deck: height of the deck floor above the ground (m) and area (m²) (applicant review M9). Not used by any rule. (engineer-added) */
+  deck_height_m?: number;
+  deck_area_m2?: number;
+  /** Pool: type (applicant review M9). Not used by any rule. (engineer-added) */
+  pool_type?: PoolType;
   /** Values pre-filled from District records and what became of them (workflow audit m8). Not used by any rule. (engineer-added, UI) */
   record_sources?: RecordSource[];
 
@@ -554,10 +608,18 @@ export interface Traceable {
   unsureAnswers: QuestionField[];
   /** Source citations, e.g. ["S01 p.2 §3(a)", "S05 s.11.4(d)"]. Non-empty for documents, prerequisites and fees. */
   sourceRefs: string[];
+  /**
+   * Plain-language reasons staff must confirm the item (applicant review M1, M6), e.g. "The work is
+   * inside one unit". Present only when `staffToConfirm` is true and a flagged branch gave a reason.
+   */
+  staffNotes?: string[];
 }
 
-/** When a document is due. */
-export type DocumentWhen = 'application' | 'beforeIssuance' | 'beforeInspection';
+/**
+ * When a document is due. `generated`: the online form writes this document from the answers and puts
+ * it in the package (the District application forms, applicant review C1); nothing to upload.
+ */
+export type DocumentWhen = 'application' | 'beforeIssuance' | 'beforeInspection' | 'generated';
 
 export type DepartmentId = 'permits_inspections' | 'planning' | 'land_development' | 'environment' | 'fire';
 
@@ -1072,6 +1134,21 @@ export interface PackageManifest {
   complete: boolean;
   /** The signed declaration, or null when the state had none. */
   declaration: { truthful: boolean; signature: string; signedAt: string } | null;
+  /**
+   * The District application forms written from the answers (documents with `when: 'generated'`,
+   * applicant review C1): one HTML page each, under `forms/` in the zip.
+   */
+  generatedForms: GeneratedForm[];
+}
+
+export interface GeneratedForm {
+  /** The document it stands for, e.g. 'application-form'. */
+  requirementId: DocumentId;
+  /** District form it replaces, e.g. "S01". */
+  formCode: string;
+  title: string;
+  /** Path in the zip, e.g. "forms/S01-building-permit-application.html". */
+  path: string;
 }
 
 export type PackageResult =
@@ -1079,7 +1156,7 @@ export type PackageResult =
       ok: true;
       /** e.g. "dwv-permit-application-22-glenmore-drive-2026-12-06.zip" */
       fileName: string;
-      /** The zip: manifest.json, summary.html, uploads/<requirementId>/<nn>-<safe name>.pdf */
+      /** The zip: manifest.json, summary.html, forms/<form>.html, uploads/<requirementId>/<nn>-<safe name>.pdf */
       zip: Uint8Array;
       manifest: PackageManifest;
       /** Standalone printable HTML (inline CSS, no scripts, no external requests). */

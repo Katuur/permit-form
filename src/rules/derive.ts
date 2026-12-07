@@ -362,6 +362,49 @@ export function workTypeConflict(work: WorkType | undefined, type: BuildingType 
   return false;
 }
 
+// ------------------------------------------------------------------ several types of work (applicant review C2)
+
+/** Works that go with a house, a building or each other on one permit (S01 A31 "Other" ticks). */
+const ADD_ONS: readonly WorkType[] = ['deck', 'pool_new', 'pool_repair', 'pool_decommission', 'garage_carport', 'accessory_structure', 'retaining_wall', 'solar', 'power_pole'];
+/** Work on the existing building that can be combined (an addition with an alteration, a suite with an addition). */
+const BUILDING_WORK: readonly WorkType[] = ['addition', 'alteration_interior', 'alteration_exterior', 'alteration_both', 'repair', 'secondary_suite'];
+/** Only one of each group: the alteration kinds and the pool kinds exclude each other. */
+const EXCLUSIVE_GROUPS: readonly (readonly WorkType[])[] = [
+  ['alteration_interior', 'alteration_exterior', 'alteration_both'],
+  ['pool_new', 'pool_repair', 'pool_decommission'],
+];
+
+/**
+ * Work that can be added to `primary` on the same building permit. Demolition only, building moves,
+ * temporary buildings and tenant improvements stand alone; a new building takes the add-ons (deck, pool,
+ * garage, retaining wall, solar, power pole) but not alterations of a building that is not there yet
+ * (a suite in a new house is "Will the new home include a secondary suite?"); work on an existing
+ * building takes the add-ons and the other kinds of building work.
+ */
+export function combinableWork(primary: WorkType | undefined): WorkType[] {
+  if (!primary || ['demolition_only', 'building_move', 'temporary_building', 'tenant_improvement'].includes(primary)) return [];
+  const pool: WorkType[] = primary === 'new' ? [...ADD_ONS] : [...ADD_ONS, ...BUILDING_WORK];
+  const group = EXCLUSIVE_GROUPS.find((g) => g.includes(primary)) ?? [];
+  return pool.filter((w) => w !== primary && !group.includes(w));
+}
+
+/**
+ * The additional works that count for these answers: building permits only, combinable with the
+ * primary work, and at most one of each exclusive group (the first one listed).
+ */
+export function additionalWorks(permit: PermitType | undefined, primary: WorkType | undefined, extra: readonly WorkType[] | undefined): WorkType[] {
+  if (permit !== 'BP' || !Array.isArray(extra)) return [];
+  const ok = combinableWork(primary);
+  const out: WorkType[] = [];
+  for (const w of extra) {
+    if (!ok.includes(w) || out.includes(w)) continue;
+    const group = EXCLUSIVE_GROUPS.find((g) => g.includes(w));
+    if (group && out.some((x) => group.includes(x))) continue;
+    out.push(w);
+  }
+  return out;
+}
+
 /** Building types offered for the work (M2, M3): new work uses the zone list (Table B); `accessory` is implied by the work and not offered. */
 export function allowedBuildingTypes(work: WorkType | undefined, d: Derived): BuildingType[] {
   const all: BuildingType[] = ['sfd', 'duplex', 'coach_house', 'multi_family', 'commercial', 'institutional', 'industrial'];

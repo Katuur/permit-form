@@ -15,7 +15,7 @@ describe('DEMO-001 demolition permit', () => {
   it('[+DEMO-001] separate demolition permit: primary DEMO, S02 form', () =>
     expectEv(P, demo(),
       hasPermit('DEMO', { role: 'primary', issuer: 'district', rows: ['DEMO-001'] }),
-      hasDoc('demolition-application-form', { when: 'application', permit: 'DEMO', department: 'permits_inspections', flag: false, rows: ['DEMO-001'] })));
+      hasDoc('demolition-application-form', { when: 'generated', permit: 'DEMO', department: 'permits_inspections', flag: true, rows: ['DEMO-001'] }) /* C1 */));
   it('[+DEMO-001] BP for a new house that demolishes the old one: related DEMO + S02 form', () =>
     expectEv(P, bpDemo(), hasPermit('DEMO', { role: 'related', rows: ['DEMO-001'] }), hasDoc('demolition-application-form', { permit: 'DEMO' })));
   it('[+DEMO-001] BP with work = demolition_only: stop, use the demolition permit', () =>

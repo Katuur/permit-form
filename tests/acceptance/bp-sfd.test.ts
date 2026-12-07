@@ -35,8 +35,10 @@ describe('BP-SFD-002 / BP-SFD-003 / BP-ALT-002 survey and site plan', () => {
       silent('BP-SFD-002'), silent('BP-SFD-003')));
   it('[-BP-SFD-002] electrical permit', () => expectEv(P, { permit: 'EL', building_type: 'sfd' }, noDoc('site-survey')));
   // Spec review S2: the matrix "Applies to" for BP-SFD-002/003 is BP-SFD, BP-CH, BP-SFD-ALT (SFD_SCOPE).
-  it('[-BP-SFD-002] [-BP-SFD-003] deck on an SFD lot: no survey (BP-ACC-003 asks only when trees are cut)', () =>
-    expectEv(P, sfd({ work: 'deck', protected_trees_to_cut: 'no' }), noDoc('site-survey'), silent('BP-SFD-002'), silent('BP-SFD-003')));
+  // Applicant review M9: a deck or pool gets a site plan (BP-SFD-003, flagged: the row's "Applies to" may
+  // not cover it), but still no survey.
+  it('[-BP-SFD-002] [+BP-SFD-003] deck on an SFD lot: no survey (BP-ACC-003 asks only when trees are cut); site plan flagged', () =>
+    expectEv(P, sfd({ work: 'deck', protected_trees_to_cut: 'no' }), noDoc('site-survey'), silent('BP-SFD-002'), hasDoc('site-plan', { flag: true, rows: ['BP-SFD-003'] })));
   it('[-BP-SFD-002] [-BP-SFD-003] solar panels on an SFD lot', () =>
     expectEv(P, sfd({ work: 'solar', solar_type: 'pv' }), noDoc('site-survey'), silent('BP-SFD-002'), silent('BP-SFD-003')));
   it('[+BP-SFD-002] [+BP-SFD-003] new coach house', () =>
@@ -53,11 +55,13 @@ describe('BP-SFD-004..006 drawings', () => {
     expectEv(P, sfd({ work: 'alteration_exterior' }), hasDoc('elevations', { when: 'application', flag: false, rows: ['BP-SFD-005'] })));
   it('[+BP-SFD-004] [+BP-SFD-005] [+BP-SFD-006] new coach house', () =>
     expectEv(P, { permit: 'BP', building_type: 'coach_house', work: 'new' }, hasDoc('floor-roof-plans'), hasDoc('elevations'), hasDoc('cross-sections')));
-  it('[-BP-SFD-004] [-BP-SFD-005] [-BP-SFD-006] SFD lot, new pool (outside SFD_SCOPE)', () =>
-    expectEv(P, sfd({ work: 'pool_new' }), noDoc('floor-roof-plans'), noDoc('elevations'), noDoc('cross-sections')));
+  it('[-BP-SFD-004] [-BP-SFD-005] [+BP-SFD-006] SFD lot, new pool (outside SFD_SCOPE): cross sections flagged (M9)', () =>
+    expectEv(P, sfd({ work: 'pool_new' }), noDoc('floor-roof-plans'), noDoc('elevations'), hasDoc('cross-sections', { flag: true, rows: ['BP-SFD-006'] })));
   it('[-BP-SFD-004] new accessory building', () =>
     expectEv(P, { permit: 'BP', building_type: 'accessory', work: 'new' }, noDoc('floor-roof-plans'), silent('BP-SFD-004')));
-  it('[-BP-SFD-006] SFD deck', () => expectEv(P, sfd({ work: 'deck' }), noDoc('cross-sections'), silent('BP-SFD-006')));
+  it('[+BP-SFD-004] [+BP-SFD-006] SFD deck: plans and cross sections, flagged (M9)', () =>
+    expectEv(P, sfd({ work: 'deck' }), hasDoc('cross-sections', { flag: true, rows: ['BP-SFD-006'] }), hasDoc('floor-roof-plans', { flag: true, rows: ['BP-SFD-004'] })));
+  it('[-BP-SFD-006] SFD solar panels', () => expectEv(P, sfd({ work: 'solar', solar_type: 'pv' }), noDoc('cross-sections'), silent('BP-SFD-006')));
 });
 
 describe('BP-SFD-007 / BP-ALT-004 structural', () => {
@@ -180,7 +184,8 @@ describe('BP-SFD-016 / BP-SFD-033 / BP-SFD-034 / BP-SFD-036 / BP-SFD-037 guidanc
       hasNext('occupancy-certificate', { when: 'beforeOccupancy', rows: ['BP-SFD-033'] })));
   it('[-BP-SFD-016] [-BP-SFD-033] addition', () => expectEv(P, SFD_ADD, noWarn('energy-target'), noNext('occupancy-certificate')));
   it('[+BP-SFD-034] [+BP-SFD-037] any BP: contractor list, climatic data (flagged)', () =>
-    expectEv(P, SFD_INT,
+    // m4: the climatic-data note is for work outside or in the structure, so an addition, not an interior alteration.
+    expectEv(P, SFD_ADD,
       hasNext('contractor-list', { when: 'beforeOccupancy', rows: ['BP-SFD-034'] }),
       hasWarn('climatic-data', { severity: 'info', flag: true, rows: ['BP-SFD-037'] })));
   it('[-BP-SFD-034] [-BP-SFD-037] electrical permit', () =>
@@ -325,7 +330,7 @@ describe('BP-SFD-031 demolition with the BP; BP-SFD-032 site questions', () => {
 
 describe('BP-ALT-001 / BP-ALT-003 / BP-ALT-007', () => {
   it('[+BP-ALT-001] SFD alteration: application form cites BP-ALT-001', () =>
-    expectEv(P, SFD_INT, hasDoc('application-form', { rows: ['BP-ALL-001', 'BP-ALT-001'], flag: false })));
+    expectEv(P, SFD_INT, hasDoc('application-form', { rows: ['BP-ALL-001', 'BP-ALT-001'], flag: true }) /* C1: generated, flagged */));
   it('[-BP-ALT-001] new SFD', () => expectEv(P, SFD_NEW, hasDoc('application-form', { notRows: ['BP-ALT-001'] }), silent('BP-ALT-001')));
   it('[+BP-ALT-003] SFD alteration, built 1989: hazmat survey and clearance cite BP-ALT-003', () =>
     expectEv(P1989, SFD_INT, hasDoc('hazmat-survey', { flag: false, rows: ['BP-ALT-003', 'BP-ALL-019'] }), hasDoc('hazmat-clearance-letter', { rows: ['BP-ALT-003'] })));
