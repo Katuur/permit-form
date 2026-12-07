@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { answer, answerRest, continueStep, fillApplicant, pageErrors, pickAddress, radio, start, uploadAllMissing } from './helpers';
+import { answer, answerRest, choosePermit, continueStep, fillApplicant, pageErrors, pickAddress, start, uploadAllMissing } from './helpers';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
@@ -29,11 +29,8 @@ async function walk(page: Page, check: (label: string) => Promise<void>): Promis
   await pickAddress(page, '7145 Cliff Rd', '7145 Cliff Road');
   await expect(page.locator('#propcard')).toBeVisible();
   await check('property (card)');
-  await continueStep(page, 'Who is applying?');
-  await check('people');
-  await fillApplicant(page, 'agent', { name: 'Cliff Owner', kind: 'company' });
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'agent');
   await page.fill('#description', 'Addition at the rear of the house.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'addition');
@@ -49,6 +46,16 @@ async function walk(page: Page, check: (label: string) => Promise<void>): Promis
   await answer(page, 'geothermal', 'none');
   await answerRest(page, 'no');
   await check('scope');
+  await continueStep(page, 'Who is involved?');
+  await check('contacts');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#errsum')).toBeFocused();
+  await check('contacts (error summary)');
+  await fillApplicant(page, { name: 'Cliff Owner', kind: 'company' });
+  // The addition needs Registered Professionals: their blocks are checked too.
+  await expect(page.locator('#professionals-block')).toBeVisible();
+  await page.locator('#professionals-block input[id$="-name"]').first().fill('Sid Structural');
+  await check('contacts (filled)');
   await continueStep(page, 'Permits and documents');
   await check('documents');
   await uploadAllMissing(page);
@@ -85,7 +92,7 @@ test('multi-parcel address: the applicant must choose the parcel by PID', async 
   await page.keyboard.press('Space');
   await expect(page.locator('#propcard')).toContainText('101-2167 Bellevue Avenue');
   await expect(page.locator('#propcard')).toContainText(/\(PID\)\s*003-10/);
-  await continueStep(page, 'Who is applying?');
+  await continueStep(page, 'What are you applying for?');
 });
 
 test('a unit that is not in the list falls back to the building with a note', async ({ page }) => {
@@ -108,20 +115,21 @@ test('keyboard only: address, choices and continue without a mouse', async ({ pa
     if ((await page.evaluate(() => document.activeElement?.id)) === 'continue') break;
   }
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Who is applying?' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'What are you applying for?' })).toBeFocused();
   // Radio groups take arrow keys.
   await page.locator('#applicant_role-0').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#applicant_role-1')).toBeChecked();
+  await page.locator('#permit-0').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#permit-1')).toBeChecked();
 });
 
 test('stale answers are dropped when the scope changes (progressive disclosure)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'owner');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
   await answer(page, 'demolish_existing', 'yes');
@@ -138,18 +146,19 @@ test('stale answers are dropped when the scope changes (progressive disclosure)'
 test('uploads: non-PDF files are rejected with a message; drafts survive a reload', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
-  // Code review C8: the MyDistrict access code is no longer collected.
-  await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'DEMO');
+  await choosePermit(page, 'DEMO', 'owner');
   await page.fill('#description', 'Demolish the house.');
   await answer(page, 'demolition_structure', 'sfd');
   await answer(page, 'construction_value', '30000');
   await answerRest(page);
   await continueStep(page, 'Tell us about the scope');
   await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+  await fillApplicant(page);
+  await page.fill('#contractor-name', 'Nelson Demolition Ltd.');
+  // Code review C8: the MyDistrict access code is no longer collected.
+  await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
   await continueStep(page, 'Permits and documents');
 
   const input = page.locator('#file-title-search');

@@ -21,7 +21,8 @@ import type {
 import { FEE_ESTIMATE_LABEL, PERMIT_TYPES } from '../rules/contract';
 import type { AddressMatch, ParcelCandidate } from '../data/parcels';
 import { attr, html, raw, type Html } from './html';
-import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, isUnsureFollowUp, specFor, specIn, type FieldSpec, type StepId } from './fields';
+import { type ContactNeed, contactNeeds } from './contacts';
+import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, isUnsureFollowUp, specFor, specIn, stepIndex, type FieldSpec, type StepId } from './fields';
 import {
   DEPARTMENT_LABELS,
   GATE_LABELS,
@@ -349,28 +350,31 @@ function vProperty(vm: ViewModel): Html {
 
 // ------------------------------------------------------------------ people step
 
+function contactSection(id: string, need: ContactNeed, body: Html): Html {
+  if (!need.shown) return raw('');
+  return html`<fieldset class="sect contact" id="${id}"${describedBy(`${id}-why`)}><legend>${need.title}${need.required ? html` <span class="pill warn">Required</span>` : ''}</legend>
+    <p class="hint why" id="${id}-why">${need.why}</p>
+    ${body}
+  </fieldset>`;
+}
+
 function vPeople(vm: ViewModel): Html {
   const v = vm.draft.values;
-  const roleErr = problemFor(vm, 'applicant_role');
-  const notOwner = v.applicant_role && v.applicant_role !== 'owner';
+  const role = v.applicant_role;
+  const notOwner = role && role !== 'owner';
   const ev = vm.compiled.evaluation;
-  const needsContractor = ev.questions.some((q) => q.field === 'contractor');
+  const needs = contactNeeds(vm.compiled.answers, ev);
+  const c = needs.contractor;
   const kinds: [OwnerKind, string][] = [['person', 'A person'], ['company', 'A company'], ['strata', 'A strata corporation']];
-  return html`<p class="lede">Tell us who is applying and who owns the property. The District sends updates and inspection notices to the applicant.</p>
+  const projectStep = stepIndex('project');
+  return html`<p class="lede">Tell us who is applying and who owns the property. The other contacts depend on the permit and work you chose, and each one says why it is asked.</p>
   <fieldset class="sect"><legend>Applicant</legend>
-    <fieldset class="qset${roleErr ? ' invalid' : ''}" id="applicant_role"${describedBy('applicant_role-hint', roleErr && 'applicant_role-err')}>
-      <legend class="q">I am applying as the ${srcTag('form')}</legend>
-      <div class="hint" id="applicant_role-hint">Tenants can apply only for work in commercial, multi-family, institutional or industrial buildings, or for a tenant improvement.</div>
-      ${errMsg('applicant_role', roleErr)}
-      <div class="opts">${(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).map(
-        (r, i) => html`<label class="opt"><input type="radio" name="applicant_role" id="applicant_role-${i}" data-path="values.applicant_role" value="${r}"${attr('checked', v.applicant_role === r)}>${ROLE_LABELS[r]}</label>`,
-      )}</div>
-    </fieldset>
+    <p class="hint" id="applicant-role-note">${role ? html`You are applying as the <b>${ROLE_LABELS[role].toLowerCase()}</b>.` : 'You have not said who is applying yet.'} <button type="button" class="btn link" data-action="go" data-step="${projectStep}">Change who is applying<span class="sr"> (Project step)</span></button></p>
     ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true, self: true, addressRequired: !!notOwner })}
-    ${notOwner ? html`<div class="callout info">Because you are not the registered owner, every owner must sign a Registered Owner's Authorization Letter. You will upload it on the Documents step.</div>` : ''}
   </fieldset>
   <fieldset class="sect" id="owners"><legend>Registered owners</legend>
     <p class="hint">List every owner shown on the land title. If someone else is applying, every owner signs the Registered Owner's Authorization Letter.</p>
+    ${needs.strataApproval ? html`<div class="callout info" id="strata-approval-note">The unit is in a strata, so the strata corporation must approve the work. You will upload the strata approval letter on the Documents step.</div>` : ''}
     ${vm.draft.owners.map(
       (o, i) => html`<fieldset class="owner" id="owner-${i}"><legend>Owner ${i + 1}</legend>
         <fieldset class="qset"><legend class="q">This owner is</legend><div class="opts">${kinds.map(
@@ -384,24 +388,38 @@ function vPeople(vm: ViewModel): Html {
     )}
     <p><button type="button" class="btn" data-action="add-owner">Add another owner</button></p>
   </fieldset>
-  <fieldset class="sect"><legend>Architect or designer</legend>
-    <p class="hint">If one is engaged. Practically always for multi-family and commercial projects.</p>
-    ${personFields('designer', 'values.designer', v.designer, vm)}
-  </fieldset>
-  <fieldset class="sect" id="contractor-block"><legend>Contractor</legend>
-    <p class="hint">${needsContractor ? 'Required for this permit: the licensed contractor doing the work.' : 'If known. You can add the contractor before the permit is issued.'}</p>
-    ${personFields('contractor', 'values.contractor', v.contractor, vm, { required: needsContractor })}
-    <div class="row">
-      ${textInput('contractor-licence', 'values.contractor.business_licence', 'West Vancouver or North Shore business licence number', v.contractor?.business_licence, { optional: true })}
-      ${textInput('contractor-trade', 'values.contractor.trade_licence', 'Trade licence number (electrical contractor licence or TQ)', v.contractor?.trade_licence, { optional: true })}
-    </div>
-  </fieldset>
-  <fieldset class="sect"><legend>Site contact and notices</legend>
-    ${personFields('site_contact', 'values.site_contact', v.site_contact, vm, { address: false, company: false })}
-    <div class="row">
-      ${textInput('inspection_email', 'values.inspection_email', 'Email for inspection notices', v.inspection_email, { type: 'email', optional: true, hint: 'If different from the applicant.', error: problemFor(vm, 'inspection_email') })}
-    </div>
-  </fieldset>`;
+  ${contactSection('tenant-block', needs.tenant, personFields('tenant', 'values.tenant', v.tenant, vm))}
+  ${contactSection('designer-block', needs.designer, personFields('designer', 'values.designer', v.designer, vm, { required: needs.designer.required }))}
+  ${needs.professionals.length
+    ? html`<fieldset class="sect contact" id="professionals-block"><legend>Registered Professionals</legend>
+        <p class="hint">Your answers need these Registered Professionals (engineers or other professionals who seal drawings and give letters of assurance). You upload their documents on the Documents step.${needs.coordinatingProfessional ? ' The owner also names one of them as the coordinating Registered Professional on Schedule A.' : ''}</p>
+        ${needs.professionals.map(
+          (p) => html`<fieldset class="owner" id="pro-${p.discipline}"${describedBy(`pro-${p.discipline}-why`)}><legend>${p.title}</legend>
+            <p class="hint why" id="pro-${p.discipline}-why">${p.why}</p>
+            ${personFields(`pro-${p.discipline}`, `values.professionals.${p.discipline}`, v.professionals?.[p.discipline], vm, { address: false })}
+          </fieldset>`,
+        )}
+      </fieldset>`
+    : ''}
+  ${c.homeowner
+    ? html`<div class="callout info" id="contractor-homeowner">You said you are a homeowner doing the work yourself, so no contractor is needed. <button type="button" class="btn link" data-action="go" data-step="${projectStep}">Change this<span class="sr"> (Project step)</span></button></div>`
+    : contactSection(
+        'contractor-block',
+        c,
+        html`${personFields('contractor', 'values.contractor', v.contractor, vm, { required: c.required })}
+        <div class="row">
+          ${textInput('contractor-licence', 'values.contractor.business_licence', 'West Vancouver or North Shore business licence number', v.contractor?.business_licence, { optional: true })}
+          ${c.tradeLicence ? textInput('contractor-trade', 'values.contractor.trade_licence', c.tradeLicence, v.contractor?.trade_licence, { optional: !c.tradeLicenceRequired, error: problemFor(vm, 'contractor-trade') }) : ''}
+        </div>`,
+      )}
+  ${needs.siteContact.shown || needs.inspectionEmail.shown
+    ? html`<fieldset class="sect contact" id="site-block"><legend>${needs.siteContact.shown ? 'Site contact and notices' : 'Inspection notices'}</legend>
+        ${needs.siteContact.shown ? html`<p class="hint why" id="site_contact-why">${needs.siteContact.why}</p>${personFields('site_contact', 'values.site_contact', v.site_contact, vm, { address: false, company: false })}` : ''}
+        <div class="row">
+          ${textInput('inspection_email', 'values.inspection_email', 'Email for inspection notices', v.inspection_email, { type: 'email', optional: true, hint: needs.inspectionEmail.why.replace(/^Optional: if/, 'If'), error: problemFor(vm, 'inspection_email') })}
+        </div>
+      </fieldset>`
+    : ''}`;
 }
 
 // ------------------------------------------------------------------ project & scope
@@ -420,6 +438,8 @@ function warningList(ws: WarningItem[], ev: Evaluation, title: string, id: strin
 
 function vProject(vm: ViewModel): Html {
   const v = vm.draft.values;
+  const roleErr = problemFor(vm, 'applicant_role') ?? problemFor(vm, 'tenant-role');
+  const notOwner = v.applicant_role && v.applicant_role !== 'owner';
   const permitErr = problemFor(vm, 'permit');
   const descErr = problemFor(vm, 'description');
   const ev = vm.compiled.evaluation;
@@ -432,6 +452,15 @@ function vProject(vm: ViewModel): Html {
         (p, i) => html`<label class="opt block"><input type="radio" name="permit" id="permit-${i}" data-path="values.permit" value="${p}"${attr('checked', v.permit === p)}><span><b>${PERMIT_LABELS[p]}</b><br><span class="hint">${PERMIT_HINTS[p]}</span></span></label>`,
       )}</div>
     </fieldset>
+    <fieldset class="qset${roleErr ? ' invalid' : ''}" id="applicant_role"${describedBy('applicant_role-hint', roleErr && 'applicant_role-err')}>
+      <legend class="q">I am applying as the ${srcTag('form')}</legend>
+      <div class="hint" id="applicant_role-hint">Tenants can apply only for work in commercial, multi-family, institutional or industrial buildings, or for a tenant improvement. You give your contact details on the Applicant and contacts step.</div>
+      ${errMsg('applicant_role', roleErr)}
+      <div class="opts">${(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).map(
+        (r, i) => html`<label class="opt"><input type="radio" name="applicant_role" id="applicant_role-${i}" data-path="values.applicant_role" value="${r}"${attr('checked', v.applicant_role === r)}${attr('aria-invalid', roleErr, 'true')}>${ROLE_LABELS[r]}</label>`,
+      )}</div>
+    </fieldset>
+    ${notOwner ? html`<div class="callout info" id="owner-authorization-note">Because you are not the registered owner, every owner must sign a Registered Owner's Authorization Letter. You will upload it on the Documents step.</div>` : ''}
     <div class="f${descErr ? ' invalid' : ''}">
       <label for="description">Description of work ${srcTag('form')}</label>
       <div class="hint" id="description-hint">One or two sentences, for example: New two-storey house with a secondary suite and attached garage.</div>
@@ -615,33 +644,38 @@ function vReview(vm: ViewModel): Html {
   const p = d.parcel;
   const order = Object.keys(FIELD_SPECS) as QuestionField[];
   const qs = ev.questions.filter((q) => specFor(q.field).kind !== 'handled').sort((a, b) => order.indexOf(a.field) - order.indexOf(b.field));
+  // Contacts as they go into the package: only those this permit and scope ask for.
+  const a = vm.compiled.answers;
+  const needs = contactNeeds(a, ev);
   const truthErr = problemFor(vm, 'decl-truthful');
   const sigErr = problemFor(vm, 'decl-signature');
   const ps = vm.packageStatus;
   return html`<p class="lede">Check your answers, then download the application package. This test build does not send anything: the package is a zip file saved to your device.</p>
   <div class="summary">
-    ${sumGroup('Property', 0, [
+    ${sumGroup('Property', stepIndex('property'), [
       ['Address', p ? p.address_label : manualAddressText(d.address) || 'Not entered'],
       ['Parcel', p ? `PID ${p.pid ?? '–'}` : 'No parcel matched; staff will confirm'],
       ['Zone', p?.zone ?? null],
       ['Year built', p?.year_built ? String(p.year_built) : null],
     ])}
-    ${sumGroup('Applicant and contacts', 1, [
-      ['Applying as', v.applicant_role ? ROLE_LABELS[v.applicant_role] : 'Not chosen'],
-      ['Applicant', personLine(v.applicant)],
-      ...d.owners.filter((o) => o.name.trim()).map((o, i): [string, string] => [`Owner ${i + 1}`, `${personLine(o)}${o.kind === 'company' ? ' (company)' : o.kind === 'strata' ? ' (strata corporation)' : ''}`]),
-      ['Designer', personLine(v.designer)],
-      ['Contractor', personLine(v.contractor)],
-      ['Site contact', personLine(v.site_contact)],
-      ['Inspection notices', v.inspection_email],
-    ])}
-    ${sumGroup('Project', 2, [
+    ${sumGroup('Project', stepIndex('project'), [
       ['Permit', v.permit ? PERMIT_LABELS[v.permit] : 'Not chosen'],
+      ['Applying as', v.applicant_role ? ROLE_LABELS[v.applicant_role] : 'Not chosen'],
       ['Description', v.description],
       ...qs.filter((q) => specFor(q.field).step === 'project').map((q): [string, string] => [fieldLabel(ev, q.field, v), fmtAnswer(q.field, vm.compiled.answers[q.field], ev, v)]),
     ])}
-    ${sumGroup('Scope of work', 3, qs.filter((q) => specFor(q.field).step === 'scope').map((q): [string, string] => [fieldLabel(ev, q.field, v), fmtAnswer(q.field, vm.compiled.answers[q.field], ev, v)]))}
-    ${sumGroup('Documents', 4, ev.documents.filter((x) => x.when !== 'beforeInspection').map((x): [string, string] => {
+    ${sumGroup('Scope of work', stepIndex('scope'), qs.filter((q) => specFor(q.field).step === 'scope').map((q): [string, string] => [fieldLabel(ev, q.field, v), fmtAnswer(q.field, vm.compiled.answers[q.field], ev, v)]))}
+    ${sumGroup('Applicant and contacts', stepIndex('people'), [
+      ['Applicant', personLine(a.applicant)],
+      ...d.owners.filter((o) => o.name.trim()).map((o, i): [string, string] => [`Owner ${i + 1}`, `${personLine(o)}${o.kind === 'company' ? ' (company)' : o.kind === 'strata' ? ' (strata corporation)' : ''}`]),
+      ['Tenant', a.applicant_role === 'tenant' ? null : personLine(a.tenant)],
+      [needs.designer.title, personLine(a.designer)],
+      ...needs.professionals.map((pro): [string, string] => [pro.title, personLine(a.professionals?.[pro.discipline]) || 'Not given']),
+      [needs.contractor.title, personLine(a.contractor)],
+      ['Site contact', personLine(a.site_contact)],
+      ['Inspection notices', a.inspection_email],
+    ])}
+    ${sumGroup('Documents', stepIndex('documents'), ev.documents.filter((x) => x.when !== 'beforeInspection').map((x): [string, string] => {
       const n = vm.uploads.filter((u) => u.requirementId === x.id).length;
       return [x.name, n ? plural(n, 'file') : x.when === 'application' ? 'Missing' : 'Later'];
     }))}

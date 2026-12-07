@@ -3,7 +3,7 @@
  * C8, N7) and docs/reviews/accessibility-review.md (A1–A7, P1, P4, P5, nits).
  */
 import { expect, test } from '@playwright/test';
-import { answer, answerRest, continueStep, fillApplicant, pageErrors, pickAddress, radio, start } from './helpers';
+import { answer, answerRest, choosePermit, continueStep, fillApplicant, pageErrors, pickAddress, radio, start } from './helpers';
 
 const KEY = 'dwv-permit-form-draft-v1';
 
@@ -53,14 +53,17 @@ test('C3: a draft saved with an older data snapshot is refreshed from the curren
   expect(stored.parcel.data_as_of).not.toBe('2020-01-01');
 });
 
-test('people step: phone group, required mailing address, autocomplete, role hint (A4, A5, A6, C8)', async ({ page }) => {
+test('contacts step: phone group, required mailing address, autocomplete; role hint on Project (A4, A5, A6, C8)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
+  await continueStep(page, 'What are you applying for?');
 
-  // A6: the role hint is part of the group's description.
+  // A6: who is applying is asked with the permit; its hint is part of the group's description.
   await expect(page.locator('#applicant_role')).toHaveAttribute('aria-describedby', /applicant_role-hint/);
   await expect(page.locator('#applicant_role-hint')).toContainText('tenant improvement');
+  await choosePermit(page, 'BP', 'owner');
+  await page.locator('#rail-people').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Who is involved?' })).toBeFocused();
 
   // A5: autofill tokens for the applicant only.
   await expect(page.locator('#applicant-name')).toHaveAttribute('autocomplete', 'name');
@@ -76,9 +79,12 @@ test('people step: phone group, required mailing address, autocomplete, role hin
   await expect(phones).toContainText('Enter at least one phone number');
   await expect(phones).not.toContainText('(optional)');
   // Mailing address: optional for an owner, required (with the reason) for anyone else.
-  await radio(page, 'applicant_role', 'owner');
+  await expect(page.locator('#applicant-role-note')).toContainText('You are applying as the owner');
   await expect(page.locator('label[for="applicant-address"]')).toContainText('(optional)');
+  await page.locator('#applicant-role-note').getByRole('button', { name: /Change who is applying/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'What are you applying for?' })).toBeFocused();
   await radio(page, 'applicant_role', 'agent');
+  await page.locator('#rail-people').click();
   await expect(page.locator('label[for="applicant-address"]')).not.toContainText('(optional)');
   await expect(page.locator('#applicant-address')).toHaveAttribute('aria-required', 'true');
   await expect(page.locator('#applicant-address-hint')).toContainText('not the owner');
@@ -87,31 +93,48 @@ test('people step: phone group, required mailing address, autocomplete, role hin
   await expect(page.locator('#mydistrict_access_code')).toHaveCount(0);
 });
 
+test('tenant rule is checked on the Project step, next to who is applying', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'What are you applying for?');
+  await choosePermit(page, 'BP', 'tenant');
+  await page.fill('#description', 'New deck.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'deck');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const sum = page.locator('#errsum');
+  await expect(sum).toContainText('A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building type below.');
+  await expect(sum).not.toContainText('Applicant step');
+  await sum.getByRole('link', { name: /A tenant can apply/ }).click();
+  await expect(page.locator('#applicant_role-0')).toBeFocused();
+  await expect(page.locator('#applicant_role-err')).toContainText('A tenant can apply only');
+});
+
 test('error summary: focused, not an alert, frozen while fixing; title says Error (A2, N4)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
+  await continueStep(page, 'What are you applying for?');
   await page.getByRole('button', { name: 'Continue' }).click();
   const sum = page.locator('#errsum');
   await expect(sum).toBeFocused();
   await expect(sum).not.toHaveAttribute('role', 'alert');
-  await expect(page).toHaveTitle(/^Error: Step 2 of 6/);
+  await expect(page).toHaveTitle(/^Error: Step 2 of 6: Project/);
+  await expect(sum).toContainText('Choose who is applying.');
   const before = await sum.innerText();
-  await page.fill('#applicant-name', 'Jordan Tester');
+  await page.fill('#description', 'New deck.');
   // The inline message goes away at once, the summary keeps its list until the next Continue.
-  await expect(page.locator('#applicant-name-err')).toHaveCount(0);
+  await expect(page.locator('#description-err')).toHaveCount(0);
   expect(await sum.innerText()).toBe(before);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(sum).not.toContainText("Enter the applicant's full name");
+  await expect(sum).not.toContainText('Describe the work');
+  await expect(sum).toContainText('Choose who is applying.');
 });
 
 test('staff toggletip: outside click closes it; no internal ids shown (A1, P1)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '4230 Rockridge Cres', '4230 Rockridge Crescent');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'owner');
   await page.fill('#description', 'New house.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
@@ -137,10 +160,8 @@ test('staff toggletip: outside click closes it; no internal ids shown (A1, P1)',
 test('"Not sure" never forces a made-up number (A7)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'owner');
   await page.fill('#description', 'Rear addition.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'addition');
@@ -157,6 +178,8 @@ test('"Not sure" never forces a made-up number (A7)', async ({ page }) => {
   await answer(page, 'geothermal', 'none');
   await answerRest(page);
   await expect(page.locator('#q-protected_trees_count')).toHaveValue('');
+  await continueStep(page, 'Who is involved?');
+  await fillApplicant(page);
   await continueStep(page, 'Permits and documents');
 });
 
@@ -165,10 +188,8 @@ test('fees panel before a permit is chosen; demolition cost label (P4, P5)', asy
   await expect(page.locator('#fee-empty')).toContainText('Choose a permit');
   await expect(page.locator('#aside')).not.toContainText('$0.00');
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'DEMO');
+  await choosePermit(page, 'DEMO', 'owner');
   await expect(page.locator('label[for="q-construction_value"]')).toContainText('Cost of the demolition work');
   await page.fill('#description', 'Demolish the house.');
   await answer(page, 'demolition_structure', 'sfd');
@@ -180,10 +201,8 @@ test('fees panel before a permit is chosen; demolition cost label (P4, P5)', asy
 test('plumbing quantities: an unreadable list is reported, not dropped (N7)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'MECH');
+  await choosePermit(page, 'MECH', 'owner');
   await page.fill('#description', 'New water service.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'alteration_interior');
@@ -197,6 +216,11 @@ test('plumbing quantities: an unreadable list is reported, not dropped (N7)', as
   await expect(page.locator('#errsum')).toContainText('Utility service lines');
   await expect(page.locator('#mech-utility_services_m')).toHaveValue('12; abc');
   await page.fill('#mech-utility_services_m', '1,500; 12');
+  await continueStep(page, 'Who is involved?');
+  await fillApplicant(page);
+  // Not a homeowner doing the work: the plumbing contractor and their TQ number are required.
+  await page.fill('#contractor-name', 'North Shore Plumbing');
+  await page.fill('#contractor-trade', 'TQ-88231');
   await continueStep(page, 'Permits and documents');
   await page.locator('#rail-review').click();
   await expect(page.locator('#fees')).toContainText('Utility service');
@@ -215,10 +239,8 @@ test('address choice is announced once, in the status region (A3, N11)', async (
 test('requirements are announced once, after answers settle, as a change (A3)', async ({ page }) => {
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'owner');
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'owner');
   await answer(page, 'building_type', 'sfd');
   // Arrow through the work options quickly: one announcement after the last change.
   await page.locator('#q-work-0').focus();

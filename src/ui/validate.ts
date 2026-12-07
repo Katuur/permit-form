@@ -5,6 +5,7 @@
 import type { CompletenessResult, Evaluation, QuestionField, UploadedFile } from '../rules/contract';
 import { MAX_FILES_PER_REQUIREMENT, checkCompleteness } from '../rules/contract';
 import { FIELD_SPECS, MECH_FIELDS, STEPS, isUnsureFollowUp, specFor, specIn, type StepId } from './fields';
+import { contactNeeds } from './contacts';
 import type { Compiled, Draft } from './state';
 
 export interface Problem {
@@ -104,7 +105,6 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
   }
 
   if (step === 'people') {
-    if (!v.applicant_role) push('applicant_role', 'applicant_role-0', 'Choose who is applying.');
     const a = v.applicant ?? { name: '' };
     if (!a.name?.trim()) push('applicant-name', 'applicant-name', "Enter the applicant's full name.");
     if (!a.email?.trim()) push('applicant-email', 'applicant-email', 'Enter an email address for the applicant.');
@@ -117,23 +117,51 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
     d.owners.forEach((o, i) => {
       if (o.email?.trim() && !EMAIL_RE.test(o.email.trim())) push(`owner-${i}-email`, `owner-${i}-email`, `Check the email for owner ${i + 1}.`);
     });
-    for (const [k, label] of [['designer', 'architect or designer'], ['contractor', 'contractor'], ['site_contact', 'site contact']] as const) {
+    // Only the contacts this permit and scope ask for (src/ui/contacts.ts).
+    const needs = contactNeeds(compiled.answers, ev);
+    const blocks = [
+      ['designer', needs.designer],
+      ['contractor', needs.contractor],
+      ['tenant', needs.tenant],
+      ['site_contact', needs.siteContact],
+    ] as const;
+    for (const [k, need] of blocks) {
+      if (!need.shown) continue;
+      const label = need.title.toLowerCase();
+      if (need.required && !v[k]?.name?.trim()) {
+        push(
+          `${k}-name`,
+          `${k}-name`,
+          k === 'contractor' && ['EL', 'MECH'].includes(v.permit ?? '') && v.applicant_role === 'owner'
+            ? `Enter the name of the ${label} doing the work. A homeowner doing their own work can say so on the Project step.`
+            : `Enter the name of the ${label}.`,
+        );
+      }
       const e = v[k]?.email?.trim();
       if (e && !EMAIL_RE.test(e)) push(`${k}-email`, `${k}-email`, `Check the email for the ${label}.`);
     }
-    if (v.inspection_email?.trim() && !EMAIL_RE.test(v.inspection_email.trim())) push('inspection_email', 'inspection_email', 'Check the email for inspection notices.');
-    if (ev.questions.some((q) => q.field === 'contractor') && !v.contractor?.name?.trim()) {
-      push('contractor-name', 'contractor-name', 'Enter the contractor doing the work. A homeowner doing their own work can say so on the Project step.');
+    if (needs.contractor.shown && needs.contractor.tradeLicenceRequired && needs.contractor.tradeLicence && !v.contractor?.trade_licence?.trim()) {
+      push('contractor-trade', 'contractor-trade', `Enter the contractor's ${lowerFirst(needs.contractor.tradeLicence)}.`);
+    }
+    for (const pro of needs.professionals) {
+      const e = v.professionals?.[pro.discipline]?.email?.trim();
+      const id = `pro-${pro.discipline}`;
+      if (e && !EMAIL_RE.test(e)) push(`${id}-email`, `${id}-email`, `Check the email for the ${pro.title.replace(/ Registered Professional$/, '').toLowerCase()} Registered Professional.`);
+    }
+    if (needs.inspectionEmail.shown && v.inspection_email?.trim() && !EMAIL_RE.test(v.inspection_email.trim())) {
+      push('inspection_email', 'inspection_email', 'Check the email for inspection notices.');
     }
   }
 
   if (step === 'project') {
     if (!v.permit) push('permit', 'permit-0', 'Choose which permit you are applying for.');
+    if (!v.applicant_role) push('applicant_role', 'applicant_role-0', 'Choose who is applying.');
     if (!v.description?.trim()) push('description', 'description', 'Describe the work in a sentence or two.');
-    out.push(...questionProblems('project', d, ev));
+    // Who is applying is asked here, with the permit, so this rule is checked where both answers are.
     if (v.applicant_role === 'tenant' && v.permit === 'BP' && v.building_type && !['multi_family', 'commercial', 'institutional', 'industrial'].includes(v.building_type) && v.work !== 'tenant_improvement') {
-      push('tenant-role', 'q-building_type-0', 'A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change the building type, or change who is applying on the Applicant step.');
+      push('tenant-role', 'applicant_role-0', 'A tenant can apply only for commercial, multi-family, institutional or industrial buildings, or tenant improvements. Change who is applying, or change the building type below.');
     }
+    out.push(...questionProblems('project', d, ev));
     const stop = ev.warnings.find((w) => w.severity === 'stop');
     if (stop) push(`stop-${stop.id}`, `warn-${stop.id}`, stop.message);
   }
