@@ -31,14 +31,13 @@ async function walk(page: Page, check: (label: string) => Promise<void>): Promis
   await check('property (card)');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'BP', 'agent');
-  await page.fill('#description', 'Addition at the rear of the house.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'addition');
   await answer(page, 'construction_value', '300000');
   await answer(page, 'addition_area_m2', '40');
   await check('project');
   await answerRest(page, 'unknown');
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await answer(page, 'variance', 'dvp');
   await answer(page, 'creek_on_site', 'unknown');
   await answer(page, 'rock_removal', 'none');
@@ -116,10 +115,7 @@ test('keyboard only: address, choices and continue without a mouse', async ({ pa
   }
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'What are you applying for?' })).toBeFocused();
-  // Radio groups take arrow keys.
-  await page.locator('#applicant_role-0').focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#applicant_role-1')).toBeChecked();
+  // Radio groups take arrow keys. (Who is applying moved to the contacts step, workflow audit M16.)
   await page.locator('#permit-0').focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('#permit-1')).toBeChecked();
@@ -148,12 +144,13 @@ test('uploads: non-PDF files are rejected with a message; drafts survive a reloa
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'DEMO', 'owner');
-  await page.fill('#description', 'Demolish the house.');
   await answer(page, 'demolition_structure', 'sfd');
   await answer(page, 'construction_value', '30000');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await answerRest(page);
+  // The description is written from the answers at the end of this step, and can be edited (workflow audit C4).
+  await page.fill('#description', 'Demolish the house.');
   await continueStep(page, 'Who is involved?');
   await fillApplicant(page);
   await page.fill('#contractor-name', 'Nelson Demolition Ltd.');
@@ -175,6 +172,6 @@ test('uploads: non-PDF files are rejected with a message; drafts survive a reloa
   expect(stored).not.toContain('mydistrict_access_code');
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Permits and documents' })).toBeVisible();
-  await page.locator('#rail-project').click();
+  await page.locator('#rail-scope').click();
   await expect(page.locator('#description')).toHaveValue('Demolish the house.');
 });

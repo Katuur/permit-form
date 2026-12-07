@@ -365,3 +365,12 @@ table.fees .num { text-align: right; white-space: nowrap; }
   .download { border: 2px solid CanvasText; }
 }
 @media print { .rail-col, .aside, .test-banner, .nav, .top-art, .card-progress { display: none; } .shell { display: block; } .top { background: none; color: #000; } .download { background: none; color: #000; } }
+
+/* What District records say (workflow audit): the value, where it came from, and a Change control. */
+.f.record { margin-bottom: 10px; gap: 4px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 10px; background: var(--accent-soft); }
+.f.record > p { margin: 0; }
+.f.record .recval b { font-size: 16px; }
+.f.record .btn.link { padding-left: 0; }
+.f.record.invalid { border-color: var(--bad); }
+.morelink { margin: 6px 0 0; }
+.recnote { margin: 2px 0 6px; }

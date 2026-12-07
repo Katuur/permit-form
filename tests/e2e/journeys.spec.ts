@@ -29,7 +29,6 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   await continueStep(page, 'What are you applying for?');
 
   await choosePermit(page, 'BP', 'architect_designer');
-  await page.fill('#description', 'Demolish the 1979 house and build a new two-storey house with a secondary suite.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
   await answer(page, 'demolish_existing', 'yes');
@@ -39,7 +38,7 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   await answer(page, 'building_floor_area_m2', '412');
   await answer(page, 'includes_secondary_suite', 'yes');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
 
   await answer(page, 'variance', 'none');
   await answer(page, 'wildfire_covenant', 'no');
@@ -108,7 +107,6 @@ test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI d
   await continueStep(page, 'What are you applying for?');
 
   await choosePermit(page, 'BP', 'tenant');
-  await page.fill('#description', 'Tenant improvement for a dental office in unit 203: new partitions, plumbing and lighting.');
   await answer(page, 'building_type', 'commercial');
   await answer(page, 'work', 'tenant_improvement');
   await answer(page, 'code_part', '3');
@@ -119,7 +117,7 @@ test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI d
   await answer(page, 'built_pre_1990', 'yes');
   await page.locator('#q-hazmat_acknowledged').check();
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
 
   await answer(page, 'variance', 'none');
   await answerRest(page);
@@ -162,11 +160,10 @@ test('demolition of a pre-1990 house: separate demolition permit with hazmat sur
   await continueStep(page, 'What are you applying for?');
 
   await choosePermit(page, 'DEMO', 'owner');
-  await page.fill('#description', 'Demolish the existing 1922 single family house and garage.');
   await answer(page, 'demolition_structure', 'sfd');
   await answer(page, 'construction_value', '45000');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await answerRest(page);
   await continueStep(page, 'Who is involved?');
 
@@ -209,8 +206,6 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   await continueStep(page, 'What are you applying for?');
 
   await choosePermit(page, 'BP', 'contractor');
-  await expect(page.locator('#owner-authorization-note')).toContainText("Registered Owner's Authorization Letter");
-  await page.fill('#description', 'Interior alteration of the ground-floor shop: new washroom and gas range.');
   await answer(page, 'building_type', 'commercial');
   await answer(page, 'work', 'alteration_interior');
   await answer(page, 'code_part', '9');
@@ -218,13 +213,15 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   await answer(page, 'construction_value', '120000');
   await page.locator('#q-hazmat_acknowledged').check();
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await answer(page, 'variance', 'none');
   await answer(page, 'gas_work', 'yes');
   await answerRest(page);
   await continueStep(page, 'Who is involved?');
 
   await fillApplicant(page, { name: 'Royal Holdings Ltd.', kind: 'company', email: 'office@example.com' });
+  // Who is applying is asked on the contacts step now (workflow audit M16), with the owner-authorization note.
+  await expect(page.locator('#owner-authorization-note')).toContainText("Registered Owner's Authorization Letter");
   await expect(page.locator('#owner-0')).toContainText('corporate search');
   await page.fill('#contractor-name', 'Jordan Tester');
   await page.fill('#contractor-licence', 'WV-BL-20417');
@@ -268,14 +265,13 @@ test('address not found: manual address, no parcel, map questions asked instead'
   await page.fill('#manual-postal', 'V7S 9Z9');
   await continueStep(page, 'What are you applying for?');
   await choosePermit(page, 'BP', 'owner');
-  await page.fill('#description', 'Interior renovation of the kitchen and main bathroom.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'alteration_interior');
   await answer(page, 'construction_value', '80000');
   await answer(page, 'alteration_area_m2', '30');
   await answer(page, 'built_pre_1990', 'unknown');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
   await expect(page.locator('#qf-wildfire_dpa')).toBeVisible();
   await answer(page, 'wildfire_dpa', 'unknown');
   await answer(page, 'variance', 'none');
@@ -326,33 +322,36 @@ test('contacts follow the permit and scope: electrical, homeowner, building perm
   await continueStep(page, 'What are you applying for?');
 
   // Electrical permit, owner not doing the work: the contractor is required.
+  // Workflow audit C2/M1: a trade permit asks where the work is, not the type of construction work.
   await choosePermit(page, 'EL', 'owner');
-  await page.fill('#description', 'New EV charger in the garage.');
-  await answer(page, 'building_type', 'sfd');
-  await answer(page, 'work', 'alteration_interior');
-  await answer(page, 'homeowner_doing_own_work', 'no');
+  await expect(page.locator('#qf-building_type')).toContainText('Single family house');
+  await expect(page.locator('input[name="q-work"]')).toHaveCount(0);
+  await answer(page, 'trade_where', 'existing_building');
+  await answer(page, 'electrical_value', '3000');
   await answerRest(page);
-  await continueStep(page, 'Tell us about the scope');
+  await continueStep(page, 'Tell us about the work');
+  await page.locator('#qf-el_scope input[value="ev_charger"]').check();
   await answerRest(page);
   await continueStep(page, 'Who is involved?');
   await fillApplicant(page, { name: 'Robin Owner', email: 'robin@example.com', phone: '604-555-0110' });
+  // The homeowner question is on the contacts step, next to who is applying (M14).
+  await answer(page, 'homeowner_doing_own_work', 'no');
   const contractor = page.locator('#contractor-block');
   await expect(contractor.locator('> legend')).toContainText('Electrical contractor');
   await expect(contractor.locator('> legend')).toContainText('Required');
   await expect(contractor.locator('.why')).toContainText('Required for electrical permits');
   await expect(page.locator('#contractor-name')).toHaveAttribute('aria-required', 'true');
   await expect(page.locator('label[for="contractor-trade"]')).toContainText('Electrical contractor licence number');
+  await expect(page.locator('#fsr-block')).toBeVisible();
   await expect(page.locator('#designer-block')).toHaveCount(0);
   await expect(page.locator('#site_contact-name')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue' }).click();
   const errsum = page.locator('#errsum');
-  await expect(errsum).toContainText('Enter the name of the electrical contractor doing the work. A homeowner doing their own work can say so on the Project step.');
+  await expect(errsum).toContainText('Enter the name of the electrical contractor doing the work. A homeowner doing their own work can say so above.');
   await expect(errsum).toContainText("Enter the contractor's electrical contractor licence number.");
 
   // The homeowner does the work: no contractor.
-  await page.locator('#rail-project').click();
   await answer(page, 'homeowner_doing_own_work', 'yes');
-  await page.locator('#rail-people').click();
   await expect(page.locator('#contractor-homeowner')).toContainText('no contractor is needed');
   await expect(page.locator('#contractor-block')).toHaveCount(0);
   await continueStep(page, 'Permits and documents');
@@ -402,11 +401,11 @@ test('a draft saved under the old step order opens on the same step', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: 'Who is involved?' })).toBeVisible();
   await expect(page.locator('#eyebrow')).toContainText('Step 4 of 6: Applicant and contacts');
   await expect(page.locator('#applicant-name')).toHaveValue('Jordan Tester');
-  await expect(page.locator('#applicant-role-note')).toContainText('contractor');
+  // Who is applying is on this step now (workflow audit M16).
+  await expect(page.locator('input[name="applicant_role"][value="contractor"]')).toBeChecked();
   // The old step 1 was attempted: it is the contacts step now, and its errors show there (contractor missing).
   await expect(page.locator('#rail-people')).toHaveClass(/cur/);
   await expect(page.locator('#contractor-name-err')).toBeVisible();
   await page.locator('#rail-project').click();
   await expect(page.locator('input[name="permit"][value="EL"]')).toBeChecked();
-  await expect(page.locator('input[name="applicant_role"][value="contractor"]')).toBeChecked();
 });
