@@ -789,7 +789,7 @@ function documentItem(doc: DocumentItem, vm: ViewModel): Html {
     <div class="doc-main">
       <b id="doc-${did}-name">${doc.name}</b> ${staffBadge(doc, `d-${doc.id}`, (f) => fieldLabel(ev, f))}
       <div class="why" id="doc-${did}-why">${doc.why}${pendingStaff(doc) ? html` <span class="staff-why">${staffReason(doc)}</span>` : ''}</div>
-      <div class="hint">${WHEN_LABELS[doc.when]} · ${DEPARTMENT_LABELS[doc.department]}${doc.permit !== primary ? ` · for the ${PERMIT_LABELS[doc.permit].toLowerCase()}` : ''}</div>
+      <div class="hint">${pendingStaff(doc) ? 'Optional now: send it if staff ask' : WHEN_LABELS[doc.when]} · ${DEPARTMENT_LABELS[doc.department]}${doc.permit !== primary ? ` · for the ${PERMIT_LABELS[doc.permit].toLowerCase()}` : ''}</div>
       ${files.length
         ? html`<ul class="files">${files.map(
             (f) => html`<li><span aria-hidden="true">✓</span> ${f.name} <span class="hint">(${fmtSize(f.size)})</span> <button type="button" class="btn link" data-action="remove-file" data-doc="${doc.id}" data-name="${f.name}">Remove<span class="sr"> ${f.name}</span></button></li>`,

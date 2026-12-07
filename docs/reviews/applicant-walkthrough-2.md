@@ -160,3 +160,35 @@ Most of this path feels right. The property card is clear. The hazmat survey dis
 | m16 EV charger indoor/outdoor | **Yes** | The site plan is still required with no location question (P1-1). |
 | m17 café VCH / seats / area | Yes | n12. |
 | m1, m2, m3 (condo/commercial labels), m5, m6, m7, m8, m12, m13, m14 | No | Not seen in this pass. m10 and m15 were not re-tested. |
+
+---
+
+## Resolution (software engineer, 2026-12-07)
+
+Decisions are recorded in `docs/RULES-CONTRACT.md` §11, §12 and §16 items 34–40, and in `tests/acceptance/CONTRACT-ISSUES.md`.
+
+| # | Status | What changed |
+|---|---|---|
+| P2-1 (critical) | Fixed | Design rule: an application document marked "Staff to confirm" never blocks the download. It moves to a separate "Staff may ask for these" group with the plain reason and an optional upload, is listed in the manifest as `pendingStaffConfirmation`, and the manifest keeps `complete: true` when only those are missing. Documents the matrix requires firmly still block. For one strata unit, rows narrowed where the row text allows: no envelope professional for interior-only work (BP-SFD-012 is about the envelope); the architect (BP-MFC-006/BP-TI-008, common egress and fire separations) depends on a new question, "Does the work change the exits, the walls to the corridor, or the fire separations…?" (No = none, Yes = required, Not sure = staff to confirm). Schedule A follows the professionals. The construction fire safety plan stays listed as staff to confirm (Q-FIRE-2), so it no longer blocks. Flow-dependency test: "no staffToConfirm document ever blocks download". |
+| B-1 | Fixed | Changing the permit clears the contractor's licence/TQ number and FSR (name, contact details and business licence stay). The application only carries contractor fields that are on screen: no FSR except on an electrical permit, and no trade licence on a building permit. |
+| P3-1 | Fixed | The logic was checked against the bylaw (S24 s.4.3) and is not inverted: the question is asked only for buildings over 3 storeys or 400 m², and "Yes" means exempt. A 450 m² house that fails the wood-frame test is caught by the bylaw as written. Its Letter of Intent stays "staff to confirm" (Q-FIRE-3) with a plain note and no longer blocks. The question's hint now explains why it is asked. |
+| P3-2 | Fixed | Arborist report for the tree cutting permit (BP-ALL-024) when protected trees are cut (multi-family and commercial projects get the Tree Management Plan, BP-MFC-046). For trees within 3 m, the next step now names the barriers (Tree Bylaw Schedule A) and the District Arborist inspection (BP-ALL-023). The matrix specifies no tree protection plan document, so none is added. |
+| P1-1 | Fixed | New question: "Will any of the … equipment be outdoors?" Outdoors (or unanswered): the site plan is required. All indoors (a charger on a garage wall): the site plan stays listed as staff to confirm with the reason, so it does not block. EL-004 has no indoor exception in the matrix, so it is not dropped; this is a question for staff. Tested with 2586 Nelson Avenue. |
+| P6-1 | Fixed | The section reads "Quantities for the permit fee" and is not marked optional when a fee-setting count is needed; each other quantity says "(optional)". Labels and validation share one list. |
+| P4-1 | Fixed | "Unit or suite number" (optional) for multi-unit buildings, tenant improvements, strata units and duplexes, pre-filled from the address unit. It appears in the summary of work. |
+| n1 | Deferred | |
+| n2 | Deferred | The hazmat survey before the open-walls answer is the stricter reading for unanswered (§16 item 23). |
+| n3 | Deferred | |
+| n4 | Deferred | |
+| n5 | Partly fixed | The summary now lists the trade work ticked ("Includes electrical and plumbing work (separate permits)"). No free-text prompt was added. |
+| n6 | Partly fixed | The fire safety plan and professionals no longer block. The fees, deposit and TI document names are unchanged. |
+| n7 | Fixed | Optional tick lists left blank show "None". |
+| n8 | Fixed | The sprinkler permit reason cites the Fire Rescue Bylaw, Part 13 (new buildings fully sprinklered). |
+| n9, n10 | Deferred | |
+| n11 | Partly fixed | The 15 m question is hidden after "no creek on or next to the property". The gas and fuel-fired questions are unchanged. |
+| n12 | Partly fixed | For a food, personal-service, pool or daycare business, VCH "Yes" is suggested for the applicant to confirm, labelled "Suggested from your answers". The description reads "For Bean There Café." VCH timing stays "with the application", as in matrix BP-MFC-038. There is still no seat count, occupant load or sprinkler wording. |
+| n13 | Partly fixed | The climatic note is reworded and not shown for a pool on its own. The other pool items are unchanged. |
+| n14 | Fixed | Duplex unit question; pool, spa or hot tub is a plumbing scope tick (not under the fixtures); the address hint cites the owners' authorization letter only when it is listed. No building-permit hint was added. |
+| n15, n16, n17 | Deferred | |
+
+**Tests:** 1,682 unit and acceptance tests, including 558 new in `tests/unit/applicant-walkthrough-2.test.ts`. 34 Playwright tests pass. Two acceptance assertions in `upload-package.test.ts` changed to follow §16 item 34 (see CONTRACT-ISSUES). The screenshots were recaptured, including the new `07-staff-may-ask.png`.

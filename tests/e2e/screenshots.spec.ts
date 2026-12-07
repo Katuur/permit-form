@@ -66,6 +66,12 @@ test('key screens: property card, contacts, documents, review', async ({ page },
   await expect(page.locator('.badge.staff').first()).toBeVisible();
   await page.evaluate(() => { document.getElementById('docs-h')?.scrollIntoView(); window.scrollBy(0, -40); });
   await page.screenshot({ path: shot('02-documents-step.png') });
+  // Walkthrough 2, P2-1: "Staff to confirm" documents are a separate, optional group.
+  const staffGroup = page.getByRole('heading', { name: 'Staff may ask for these' });
+  await expect(staffGroup).toBeVisible();
+  await expect(page.locator('li.doc .state.later', { hasText: 'Optional: staff may ask' }).first()).toBeVisible();
+  await staffGroup.evaluate((el) => { el.scrollIntoView(); window.scrollBy(0, -40); });
+  await page.screenshot({ path: shot('07-staff-may-ask.png') });
 
   await uploadAllMissing(page);
   await continueStep(page, 'Check and download');

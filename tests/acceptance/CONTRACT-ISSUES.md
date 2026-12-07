@@ -301,3 +301,41 @@ contractor by default, M3), `review-fixes` (unknown draft version is now 5),
 M14); e2e helpers choose "Someone else" for a named owner, the electrical
 value is answered after the scope (m1), interior-only work skips the lot
 questions (M10), new houses answer who builds them (M8).
+
+## Applicant walkthrough, pass 2 (2026-12-07)
+
+`docs/reviews/applicant-walkthrough-2.md` (1 critical, 6 major, 17 minor). The
+decisions are RULES-CONTRACT.md §11, §12 and §16 items 34–40.
+
+- **34 (P2-1, critical): design rule.** A document marked "Staff to confirm" never
+  blocks the package: it is `pendingStaffConfirmation`, not `missing`; the
+  manifest keeps `complete: true` when only those are missing. Documents the
+  matrix requires firmly still block.
+- **35 (P2-1):** interior-only work in one strata unit gets no envelope
+  professional (BP-SFD-012 is about the envelope); the architect (BP-MFC-006,
+  BP-TI-008) is gated by `unit_affects_fire_separations`. Open for staff: the
+  CFSP for one unit (Q-FIRE-2) stays listed, flagged.
+- **36 (P3-1):** radio amplification logic checked against S24 s.4.3; not
+  inverted, unchanged. Houses stay flagged Q-FIRE-3 (now non-blocking).
+- **37 (P3-2):** arborist report from BP-ALL-024. No tree protection plan
+  document: BP-ALL-023 asks for barriers and an inspection, not a document.
+- **38 (P1-1):** EL-004 has no indoor/outdoor qualifier in the matrix, so
+  indoor equipment keeps the site plan as "staff to confirm" (non-blocking)
+  rather than dropping it. **Question for staff:** is a site plan needed for an
+  EV charger inside a garage?
+- **39, 40:** plumbing quantities, pool scope, unit or suite (UI only).
+
+**Acceptance tests changed** (both follow item 34, none relaxes a check):
+
+- `upload-package` "bytes without the PDF signature" and "allowIncomplete":
+  the fixture's SFD interior-alteration site plan is "staff to confirm", so without a valid upload it is now `pendingStaffConfirmation`
+  instead of `missing`. The invalid file still makes `ok`/`complete` false; the
+  tests assert both lists.
+
+**Tests added**: `tests/unit/applicant-walkthrough-2.test.ts`: the flow-dependency
+rule "no staffToConfirm document ever blocks download" over every permit,
+building type and work on three parcels, with and without "Not sure"
+answers; the condo kitchen (201-475 13th Street), radio amplification, trees,
+the EV charger at 2586 Nelson Avenue, plumbing quantities, stale contractor
+fields (B-1), unit or suite, VCH suggestion and minors. The screenshot spec
+asserts and captures the "Staff may ask for these" group.
