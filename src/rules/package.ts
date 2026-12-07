@@ -178,11 +178,22 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
       ? `<p>No address matched. Address entered by the applicant (staff will confirm the parcel): ${esc(answers.site_address)}</p>`
       : '<p>No address matched.</p>';
 
+  const contact = (label: string, p: Person | undefined) => (p && person(p) ? `<dt>${esc(label)}</dt><dd>${person(p)}</dd>` : '');
+  const contractor = answers.contractor;
+  const licences = [
+    contractor?.business_licence ? `business licence ${contractor.business_licence}` : '',
+    contractor?.trade_licence ? `trade licence ${contractor.trade_licence}` : '',
+  ].filter(Boolean).map(esc).join(', ');
   const people = `<dl><dt>Applicant</dt><dd>${person(answers.applicant) || '–'}</dd><dt>Owners</dt><dd>${
     (answers.owners ?? []).map((o) => person(o)).join('<br>') || '–'
-  }</dd></dl>`;
+  }</dd>${contact('Tenant', answers.tenant)}${contact('Architect or designer', answers.designer)}${
+    contractor && person(contractor) ? `<dt>Contractor</dt><dd>${person(contractor)}${licences ? ` (${licences})` : ''}</dd>` : ''
+  }${Object.entries(answers.professionals ?? {}).map(([d, p]) => contact(`Registered Professional (${d.replace(/_/g, ' ')})`, p)).join('')}${contact(
+    'Site contact',
+    answers.site_contact,
+  )}${answers.inspection_email ? `<dt>Inspection notices</dt><dd>${esc(answers.inspection_email)}</dd>` : ''}</dl>`;
 
-  const skip = new Set(['applicant', 'owners']);
+  const skip = new Set(['applicant', 'owners', 'tenant', 'designer', 'contractor', 'professionals', 'site_contact', 'inspection_email']);
   const project = table(
     ['Question', 'Answer'],
     Object.entries(answers)
@@ -195,7 +206,7 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
 
   const body = [
     section('Property', property),
-    section('Applicant and owners', people),
+    section('Applicant and contacts', people),
     section('Project', project),
     section('Permits', table(['Permit', 'Role'], ev.permits.map((x) => [esc(x.name), esc(x.role)]))),
     section('Approvals needed first', table(['Approval', 'Status'], ev.prerequisites.map((x) => [esc(x.name), esc(x.status)]))),

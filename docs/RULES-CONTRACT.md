@@ -120,6 +120,7 @@ be hand-edited or out of date:
   absent;
 - `owners` keeps only objects; `applicant`, `tenant`, `designer`,
   `contractor`, `site_contact` and `mech` are absent unless they are objects;
+  `professionals` keeps only `DISCIPLINES` keys whose values are objects;
   `mech.utility_services_m` keeps only numbers ≥ 0;
 - **a negative or non-finite number is absent** (so `construction_value: -5`
   is "not entered", never a negative fee);
@@ -681,7 +682,8 @@ answers and parcel, whether answered or not (`answered` = `A[field] !==
 undefined`; for arrays, defined even if empty). The always-asked core fields
 `permit`, `applicant_role`, `applicant`, `owners`, `description` are never in
 `questions`. `site_address` (the typed address when no parcel matched) is
-recorded by the form for the package and is not read by any rule. A field appears at most once; `rowIds` is the union of the rows of
+recorded by the form for the package and is not read by any rule; so is
+`professionals` (Registered Professional contact details by discipline). A field appears at most once; `rowIds` is the union of the rows of
 the conditions that hold. Where one condition lists rows for several permits
 (`building_type`, `contractor`, `contractor_business_licence`,
 `homeowner_doing_own_work`, `creek_on_site`, `grinder_pump`, `built_pre_1990`,

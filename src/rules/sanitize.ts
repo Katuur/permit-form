@@ -7,7 +7,7 @@
  *  - every value that should be a list is a list of known values (anything
  *    else is dropped; `registered_professionals` keeps only `DISCIPLINES`, so
  *    no `rp:<anything>` document id, and no zip directory, can be invented);
- *  - person and mechanical blocks are plain objects;
+ *  - person, professionals and mechanical blocks are plain objects;
  *  - negative or non-finite numbers are treated as absent.
  */
 import type { Answers } from './contract';
@@ -44,6 +44,14 @@ export function sanitizeAnswers(input: unknown): Answers {
     }
     if ((PEOPLE as string[]).includes(k)) {
       if (isObj(v)) out[k] = v;
+      continue;
+    }
+    if (k === 'professionals') {
+      // Only known disciplines, each a plain object (no invented keys).
+      if (!isObj(v)) continue;
+      const pr: Record<string, unknown> = {};
+      for (const [d, person] of Object.entries(v)) if ((DISCIPLINES as readonly string[]).includes(d) && isObj(person)) pr[d] = person;
+      out[k] = pr;
       continue;
     }
     if (k === 'mech') {

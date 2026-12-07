@@ -261,6 +261,12 @@ export interface Answers {
   site_contact?: Person;
   inspection_email?: string;
   /**
+   * Contact details of the Registered Professionals, by discipline. Not used
+   * by any rule: the Schedule B is the requirement. Recorded so the package
+   * names them. (engineer-added, UI)
+   */
+  professionals?: Partial<Record<Discipline, Person>>;
+  /**
    * Address typed by the applicant when no parcel matched (parcel is null), e.g.
    * "1234 Example Road, Unit 5, V7S 1A1". Not used by any rule; recorded so the
    * package says where the work is. (engineer-added, UI)
