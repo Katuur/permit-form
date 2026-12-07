@@ -36,7 +36,7 @@ export interface Suggestion {
 export type Suggestions = Partial<Record<QuestionField, Suggestion>>;
 
 /** Uses Vancouver Coastal Health regulates (BP-MFC-038: food, recreational, personal service, daycare). */
-const VCH_USE = /\b(caf[eé]s?|coffee|restaurants?|food|bakery|bar|pub|deli|bistro|kitchen|catering|daycare|child ?care|salon|spa|nail|barber|tattoo|esthetic|pool)\b/i;
+const VCH_USE = /(?<![a-z])(caf[eé]s?|coffee|restaurants?|food|bakery|bar|pub|deli|bistro|kitchen|catering|daycare|child ?care|salon|spa|nails?|barber|tattoo|esthetics?|pool)(?![a-z])/i;
 
 const isTrade = (p: Answers['permit']) => p === 'EL' || p === 'MECH' || p === 'SPR';
 
