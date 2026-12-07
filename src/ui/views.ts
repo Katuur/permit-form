@@ -121,6 +121,8 @@ interface PersonOpts {
   company?: boolean;
   /** The mailing address is required (applicant who is not the owner). */
   addressRequired?: boolean;
+  /** Why the address is required (walkthrough 2, n14: cite the authorization letter only when it is listed). */
+  addressHint?: string;
   /** Autofill tokens for the person using the form (WCAG 1.3.5); everyone else gets autocomplete off. */
   self?: boolean;
   /** m7: a company or strata owner is named as on the land title. */
@@ -161,7 +163,7 @@ function personFields(prefix: string, path: string, p: Person | undefined, vm: V
           ${textInput(`${prefix}-address`, `${path}.address`, 'Mailing address', val('address'), {
             optional: !o.addressRequired,
             autocomplete: ac('street-address'),
-            hint: o.addressRequired ? "Needed because you are not the owner: the owners' authorization letter names you and your address." : undefined,
+            hint: o.addressRequired ? o.addressHint : undefined,
             error: problemFor(vm, `${prefix}-address`),
           })}
           ${textInput(`${prefix}-postal`, `${path}.postal_code`, 'Postal code', val('postal_code'), { optional: true, autocomplete: ac('postal-code') })}
@@ -223,7 +225,7 @@ function recordCard(field: QuestionField, label: string, sug: Suggestion, vm: Vi
   return html`<div class="f record${error ? ' invalid' : ''}" id="qf-${field}" role="group" aria-labelledby="q-${field}-q">
     <p class="q" id="q-${field}-q">${label} ${src}</p>
     ${errMsg(`q-${field}`, error)}
-    <p class="recval"><b id="q-${field}-value">${sug.label}</b> <span class="hint">${confirmed ? 'You confirmed this. ' : ''}From District records (${sug.reason}).</span></p>
+    <p class="recval"><b id="q-${field}-value">${sug.label}</b> <span class="hint">${confirmed ? 'You confirmed this. ' : ''}${sug.origin === 'answers' ? 'Suggested from your answers' : 'From District records'} (${sug.reason}).</span></p>
     ${needsConfirm
       ? html`<p class="hint" id="q-${field}-ask">Is that right?</p><div class="nav-inline"><button type="button" class="btn" id="q-${field}-0" data-action="confirm-suggestion" data-field="${field}" aria-describedby="q-${field}-q q-${field}-value">Yes, that's right</button><button type="button" class="btn link" data-action="expand" data-key="${field}">No, change it<span class="sr"> (${label})</span></button></div>`
       : html`<button type="button" class="btn link" id="q-${field}-0" data-action="expand" data-key="${field}">Change<span class="sr"> ${label}</span></button>`}
@@ -296,7 +298,7 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
   const sug = fc.sugg[field];
   if (sug && showsRecordCard(field, sug, vm, fc)) return recordCard(field, label, sug, vm, src, error);
   const recordNote =
-    sug && !same(value, sug.value)
+    sug && sug.origin !== 'answers' && !same(value, sug.value)
       ? html`<div class="hint recnote" id="q-${field}-rec">District records: ${sug.label} (${sug.reason}).${
           value === undefined
             ? ''
@@ -578,7 +580,7 @@ function vPeople(vm: ViewModel): Html {
     ${homeownerQ ? questionControl(homeownerQ, vm) : ''}
   </fieldset>
   <fieldset class="sect"><legend>Applicant</legend>
-    ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true, self: true, addressRequired: !!notOwner })}
+    ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true, self: true, addressRequired: !!notOwner, addressHint: applicantAddressReason(needs.ownerAuthorization) })}
   </fieldset>
   <fieldset class="sect" id="owners"><legend>Registered owners</legend>
     <p class="hint">List every owner shown on the land title.${needs.ownerAuthorization ? " If someone else is applying, every owner signs the Registered Owner's Authorization Letter." : ''}</p>
@@ -742,6 +744,13 @@ function prerequisitesSection(ev: Evaluation): Html {
   </section>`;
 }
 
+/** Why an applicant who is not the owner gives a mailing address (walkthrough 2, n14). */
+export function applicantAddressReason(auth: false | 'required' | 'staff'): string {
+  return auth
+    ? "Needed because you are not the owner: the owners' authorization letter names you and your address."
+    : 'Needed because you are not the owner: the permit application records the applicant’s mailing address.';
+}
+
 function fmtSize(n: number): string {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
@@ -820,8 +829,9 @@ function vDocuments(vm: ViewModel): Html {
 // ------------------------------------------------------------------ review
 
 function fmtAnswer(f: QuestionField, value: unknown, ev: Evaluation, v: Answers): string {
-  if (value === undefined) return 'Not answered';
   const spec: FieldSpec = specIn(f, v);
+  // Walkthrough 2, n7: an optional tick list left blank means none.
+  if (value === undefined) return spec.kind === 'multi' && spec.optional ? 'None' : 'Not answered';
   if (spec.kind === 'yn') return value === 'yes' ? 'Yes' : value === 'no' ? 'No' : 'Not sure';
   if (spec.kind === 'check') return value ? 'Confirmed' : 'Not confirmed';
   if (f === 'approvals_in_hand') {

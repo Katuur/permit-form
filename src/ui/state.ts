@@ -178,7 +178,7 @@ export function compile(d: Draft): Compiled {
     if (p) (a as Record<string, unknown>)[k] = p;
     else delete a[k];
   }
-  for (const k of ['description', 'notes', 'inspection_email', 'business_name', 'operation_type'] as const) {
+  for (const k of ['description', 'notes', 'inspection_email', 'business_name', 'operation_type', 'unit_number'] as const) {
     const s = v[k];
     if (typeof s === 'string' && s.trim()) a[k] = s.trim();
     else delete a[k];

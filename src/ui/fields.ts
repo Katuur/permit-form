@@ -127,6 +127,7 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
     ],
   },
   occupancy_classes: { step: P, section: 'The building', kind: 'multi', src: 'form', label: 'What will the space be used for?', hint: 'Choose all that apply. The letters in brackets are the BC Building Code use groups (“major occupancy classes”); your designer can confirm them.', options: opts(OCCUPANCY_LABELS, OCCUPANCY_CLASSES) },
+  unit_number: { step: P, section: 'The building', kind: 'text', src: 'form', optional: true, label: 'Unit or suite number', hint: 'If the building has several units or suites, which one the work is in.' },
   business_name: { step: P, section: 'The building', kind: 'text', src: 'form', optional: true, label: 'Name of the business on the premises' },
   operation_type: { step: P, section: 'The building', kind: 'text', src: 'form', optional: true, label: 'Type of operation on the premises', hint: 'For example: restaurant, hair salon, dental office.' },
   change_of_use: { step: P, section: 'The building', kind: 'yn', src: 'new', hint: 'For example, a shop becoming a restaurant, or offices becoming a daycare.' },
@@ -396,6 +397,9 @@ export function specIn(field: QuestionField, v: Answers): FieldSpec {
   // M6: on an electrical permit the suite question is about the existing house too.
   if (field === 'includes_secondary_suite' && v.permit === 'EL') {
     return { ...spec, label: 'Does the house have, or will this work create, a secondary suite?', hint: undefined };
+  }
+  if (field === 'unit_number' && v.building_type === 'duplex') {
+    return { ...spec, label: 'Which unit of the duplex is the work in?', hint: 'For example: upper, lower, or the unit number.' };
   }
   if (field === 'mech' && v.permit === 'SPR') {
     return { ...spec, label: 'Standpipes, fire department connections and alarm or flow devices', hint: 'Used for the fee estimate. Leave blank if there are none.' };

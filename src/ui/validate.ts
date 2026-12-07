@@ -133,7 +133,8 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
     else if (!EMAIL_RE.test(a.email.trim())) push('applicant-email', 'applicant-email', 'Check the applicant email. It should look like name@example.com.');
     if (!phoneOk(a.phone) && !phoneOk(a.cell)) push('applicant-phone', 'applicant-phone', 'Enter at least one phone number for the applicant (phone or cell).');
     if (v.applicant_role && v.applicant_role !== 'owner' && !a.address?.trim()) {
-      push('applicant-address', 'applicant-address', "Enter the applicant's mailing address. The Registered Owner's Authorization Letter needs it.");
+      const auth = ev.documents.some((x) => x.id === 'owner-authorization');
+      push('applicant-address', 'applicant-address', auth ? "Enter the applicant's mailing address. The Registered Owner's Authorization Letter needs it." : "Enter the applicant's mailing address.");
     }
     // M3: an owner applying is owner 1, so their name is checked as the applicant's.
     const ownerMe = ownerIsApplicant(v);

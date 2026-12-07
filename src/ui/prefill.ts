@@ -29,9 +29,14 @@ export interface Suggestion {
   reason: string;
   /** The value in words. */
   label: string;
+  /** 'answers': suggested from the applicant's own answers, not the District records (not listed as a record value). */
+  origin?: 'answers';
 }
 
 export type Suggestions = Partial<Record<QuestionField, Suggestion>>;
+
+/** Uses Vancouver Coastal Health regulates (BP-MFC-038: food, recreational, personal service, daycare). */
+const VCH_USE = /\b(caf[eé]s?|coffee|restaurants?|food|bakery|bar|pub|deli|bistro|kitchen|catering|daycare|child ?care|salon|spa|nail|barber|tattoo|esthetic|pool)\b/i;
 
 const isTrade = (p: Answers['permit']) => p === 'EL' || p === 'MECH' || p === 'SPR';
 
@@ -66,6 +71,12 @@ export function suggestionsFor(d: Derived, v: Answers): Suggestions {
   if (v.permit === 'BP' && d.occupancyHint && !d.mixedUse && (v.building_type ?? recType) === recType && v.work !== 'tenant_improvement') {
     add({ field: 'occupancy_classes', value: d.occupancyHint, confidence: 'medium', reason: asOf, label: d.occupancyHint.map((c) => OCCUPANCY_LABELS[c]).join('; ') });
   }
+  // Walkthrough 2, n12: a food, personal-service, pool or daycare business is very likely regulated by
+  // Vancouver Coastal Health, so "Yes" is suggested for the applicant to confirm (BP-MFC-038 lists these uses).
+  const op = `${v.operation_type ?? ''} ${v.business_name ?? ''}`;
+  if (v.permit === 'BP' && VCH_USE.test(op)) {
+    add({ field: 'vch_regulated_use', value: 'yes', confidence: 'medium', reason: `you described the business as “${(v.operation_type || v.business_name || '').trim()}”`, label: 'Yes', origin: 'answers' });
+  }
   // Table D: on a vacant lot a plumbing or sprinkler permit can only be for a new building.
   if (isTrade(v.permit)) {
     const opts = tradeWhereOptions(v.permit, existing);
@@ -75,7 +86,11 @@ export function suggestionsFor(d: Derived, v: Answers): Suggestions {
 }
 
 export function suggestions(parcel: Parcel | null, v: Answers): Suggestions {
-  return parcel ? suggestionsFor(deriveFromParcel(parcel), v) : {};
+  if (!parcel) return {};
+  const out = suggestionsFor(deriveFromParcel(parcel), v);
+  // Walkthrough 2, P4-1: the unit in the address the applicant picked.
+  if (parcel.unit) out.unit_number = { field: 'unit_number', value: parcel.unit, confidence: 'high', reason: `the address ${parcel.address_label}`, label: parcel.unit };
+  return out;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -95,7 +110,7 @@ export function recordSources(answers: Answers, values: Answers, s: Suggestions)
   const a = answers as Record<string, unknown>;
   const typed = values as Record<string, unknown>;
   for (const sug of Object.values(s)) {
-    if (!sug) continue;
+    if (!sug || sug.origin === 'answers') continue;
     const val = a[sug.field];
     if (val === undefined) continue;
     const str = (x: unknown) => (Array.isArray(x) ? x.join(', ') : String(x));

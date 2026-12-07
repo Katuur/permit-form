@@ -16,6 +16,8 @@ import {
 /** m15: a garage, shed or wall is not the age the house record gives. */
 const MINOR_STRUCTURES = new Set(['garage_carport', 'accessory', 'retaining_wall', 'other']);
 
+const TRADE_WORK_WORDS: Record<NonNullable<Answers['trade_work']>[number], string> = { electrical: 'electrical', plumbing: 'plumbing', sprinklers: 'sprinkler' };
+
 /** Whole dollars, e.g. "$12,000". */
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
 
@@ -31,7 +33,10 @@ const WHERE: Record<NonNullable<Answers['trade_where']>, string> = {
 /** One or two sentences describing the work, from the answers. Empty when the permit is not chosen. */
 export function workSummary(a: Answers, p: Parcel | null): string {
   const address = p?.address_label ?? a.site_address ?? '';
-  const at = address ? `, ${address}` : '';
+  // Walkthrough 2, P4-1: the unit or suite, unless the address already names it.
+  const unit = a.unit_number?.trim() && a.unit_number.trim() !== p?.unit ? `unit ${a.unit_number.trim()}` : '';
+  const where = [unit, address].filter(Boolean).join(', ');
+  const at = where ? `, ${where}` : '';
   const building = a.building_type ? lower(BUILDING_TYPE_LABELS[a.building_type]) : '';
   // M13: the building permit a trade permit belongs to.
   const bp = a.related_bp_number?.trim() ? ` Building permit ${a.related_bp_number.trim()}.` : '';
@@ -47,7 +52,10 @@ export function workSummary(a: Answers, p: Parcel | null): string {
         : '';
       const pool = works.some((w) => w === 'pool_new' || w === 'pool_repair') && a.pool_type ? lower(POOL_TYPE_LABELS[a.pool_type]) : '';
       // m17: the business and what it does, for a tenant improvement.
-      const business = [a.business_name, a.operation_type].filter((x) => typeof x === 'string' && x.trim()).join(', ');
+      // Walkthrough 2, n12: "For Bean There Café (café)", and the type is left out when the name already says it.
+      const bname = a.business_name?.trim() ?? '';
+      const op = a.operation_type?.trim() ?? '';
+      const business = bname && op && !bname.toLowerCase().includes(op.toLowerCase()) ? `${bname} (${lower(op)})` : bname || op;
       const size = [num(a.storeys, a.storeys === 1 ? 'storey' : 'storeys'), num(a.building_floor_area_m2 ?? a.addition_area_m2 ?? a.alteration_area_m2, 'm²')].filter(Boolean).join(', ');
       const parts = [
         `${work}${building ? ` – ${building}` : ''}${at}.`,
@@ -57,6 +65,8 @@ export function workSummary(a: Answers, p: Parcel | null): string {
         pool ? `Pool: ${pool}.` : '',
         a.includes_secondary_suite === 'yes' ? 'With a secondary suite.' : '',
         a.demolish_existing === 'yes' ? 'The existing building will be demolished.' : '',
+        // Walkthrough 2, n5: the trade work ticked (each on its own permit).
+        a.trade_work?.length ? `Includes ${joinList(a.trade_work.map((t) => TRADE_WORK_WORDS[t]))} work (separate permits).` : '',
         typeof a.construction_value === 'number' ? `Construction value ${money(a.construction_value)}.` : '',
       ];
       return parts.filter(Boolean).join(' ');

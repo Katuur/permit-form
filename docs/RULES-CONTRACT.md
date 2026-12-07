@@ -472,8 +472,8 @@ The set `RP` of disciplines is the union of:
 | building_envelope | `BP-SFD-012`, `BP-ALT-006` or `BP-SFD-013` fires | that row | as that row |
 | civil_stormwater | `BP-SFD-017` fires | BP-SFD-017 | as that row |
 | architectural, structural, mechanical, plumbing, fire_suppression, electrical, geotechnical, landscaping | `MFC_NEW_ADD && codePart == 3` | BP-MFC-024 | flagged if codePart came from the default (§2.4) |
-| architectural | `isBP && MFC && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-MFC-006 | flagged when `D.strataKind == unit && A.work in {alteration_interior, repair}` (§16 #17) |
-| architectural | `MFC_TI && (codePart == 3 \|\| yes(common_egress_firewalls))` | BP-TI-008 | as BP-MFC-006 |
+| architectural | `isBP && MFC && (codePart == 3 \|\| yes(common_egress_firewalls))`, and for one unit (`D.strataKind == unit && A.work in {alteration_interior, repair}`) not when `no(unit_affects_fire_separations)` | BP-MFC-006 | one unit: flagged unless `yes(unit_affects_fire_separations)`; `unknown` adds it to `unsureAnswers` (§16 #17, #35) |
+| architectural | `MFC_TI && (codePart == 3 \|\| yes(common_egress_firewalls))`, one-unit gate as BP-MFC-006 | BP-TI-008 | as BP-MFC-006 |
 | fire_suppression | `isSPR && (yes(new_sprinkler_system) \|\| A.sprinkler_heads_new_or_relocated > 20)` | SPR-002 | – |
 
 Each discipline in `RP` yields one `rp:<discipline>` document (merged per §2.3).
@@ -794,6 +794,7 @@ holds) are cited.
 | `code_part` | `isBP && MFC` | BP-ALL-010 |
 | `occupancy_classes` | `MFC_FORM` | BP-MFC-001 |
 | `business_name`, `operation_type` | `isBP && (A.building_type in {commercial, institutional, industrial} \|\| TI)` | BP-MFC-001 |
+| `unit_number` (optional text, pre-filled from `P.unit`; read by no rule, §16 item 40) | `MULTI && ((isBP && A.work not in {new, demolition_only}) \|\| (isTrade && A.work in RENO))`, `MULTI` = `A.building_type in {multi_family, commercial, institutional, industrial, duplex} \|\| TI \|\| P.is_strata_unit` | BP-MFC-001 / EL-001 / MECH-001 |
 | `built_pre_1990` | `existing != none && (P == null \|\| P.year_built == null) && ((isBP && A.work in RENO) \|\| demolition \|\| ((isEL \|\| isMECH \|\| isSPR) && (A.work absent \|\| A.work in RENO)))` | BP-ALL-019, DEMO-011, EL-011 |
 | `hazmat_acknowledged` | `MFC_FORM && pre1990 && A.work in RENO && existing != none` | BP-ALL-019 |
 | `demolish_existing` | `isBP && A.work == new && existing != none` | DEMO-001 |
@@ -802,7 +803,8 @@ holds) are cited.
 | `owner_is_corporation`, `owner_is_strata_corporation` | `owner-authorization` is emitted | BP-ALL-003 |
 | `variance` | `isBP && SITE` | BP-ALL-009, PRE-DVP, PRE-BOV |
 | `grinder_pump` | `(isBP && S01TYPE) \|\| demolition` | BP-SFD-028, DEMO-002 |
-| `creek_on_site`, `within_15m_top_of_bank` | `(isBP && SITE) \|\| isDEMO` | BP-SFD-032, DEMO-002, PRE-ENV |
+| `creek_on_site` | `(isBP && SITE) \|\| isDEMO` | BP-SFD-032, DEMO-002, PRE-ENV |
+| `within_15m_top_of_bank` | `((isBP && SITE) \|\| isDEMO) && A.creek_on_site != no` (walkthrough 2, n11) | BP-SFD-032, DEMO-002, PRE-ENV |
 | `wildfire_dpa`, `foreshore_dpa` | `P == null && (isBP \|\| isDEMO)` | BP-SFD-032 |
 | `wildfire_covenant` | `isBP && wildfireDpa && A.work == new` | PRE-WF |
 | `within_15m_natural_boundary_ocean` | `isBP && foreshoreDpa` | PRE-FS |
@@ -833,6 +835,7 @@ holds) are cited.
 | `contaminated_soils` | `MFC_NEW_ADD \|\| yes(cp_program)` | BP-MFC-004, BP-MFC-008 |
 | `registered_professionals` | `isBP` | BP-SFD-011, BP-MFC-007 |
 | `common_egress_firewalls` | `isBP && MFC && codePart == 9` | BP-MFC-006, BP-TI-008 |
+| `unit_affects_fire_separations` | `isBP && MFC && D.strataKind == unit && A.work in {alteration_interior, repair}` (§16 item 35) | BP-MFC-006 |
 | `driveway_change` | `isBP && S01TYPE && SITE` | BP-SFD-023 |
 | `work_on_district_land` | `isBP && SITE` | BP-SFD-024 |
 | `street_occupancy` | `isBP` | BP-ALL-018 |
@@ -861,6 +864,7 @@ holds) are cited.
 | `heat_pump_generator_ac_ev`, `ev_charger`, `el_new_or_relocated_service`, `el_temporary_service` | `isEL && A.el_scope absent` | EL-004, EL-005, EL-008, F-EL-3 |
 | `is_heat_pump_only` | `isEL && A.el_scope absent && yes(heat_pump_generator_ac_ev)` | EL-013 |
 | `el_service_type` | `isEL && A.el_scope` contains main_service, service_relocation or temporary_service | EL-001 |
+| `equipment_outdoors` | `isEL && yes(heat_pump_generator_ac_ev)` (§16 item 38) | EL-004 |
 | `electrical_value`, `electrical_value_estimate` | `isEL` | EL-001, EL-006 |
 | `mech_scope` | `isMECH` | MECH-004, MECH-007, MECH-010, MECH-011, MECH-013 |
 | `hydronic_heating`, `geothermal`, `drainage_work`, `lawn_sprinkler_backflow` | `isMECH && A.mech_scope absent` | MECH-004, MECH-007, MECH-010, MECH-011 |
@@ -915,7 +919,11 @@ signature lies wholly inside the first 1,024 bytes). Empty input → false.
   error to that file's `invalid` entry (after any `validateUpload` errors),
   unless `validateUpload` already reported `not-pdf`: a file has at most one
   `not-pdf` error.
-- `missing` = documents with `when === 'application'` that have no valid upload.
+- `missing` = documents with `when === 'application'` and `staffToConfirm == false` that have no valid upload.
+- `pendingStaffConfirmation` = documents with `when === 'application'` and `staffToConfirm == true` that
+  have no valid upload. They never make `ok` false (applicant walkthrough 2, P2-1; §16 item 34): a
+  document only "Staff to confirm" never blocks the package. The form lists them as "Staff may ask for
+  these", with the reason, and uploads to them are optional (a file uploaded there is still validated).
 - `unexpected` = uploads whose `requirementId` matches no emitted document id.
 - `tooLarge` = sum of `size` of all uploads > `MAX_PACKAGE_BYTES`.
 - `tooManyFiles` = requirement ids with more than 10 uploads.
@@ -958,7 +966,7 @@ Everything happens in the browser; nothing is sent. `buildPackage(state, options
      FEE_ESTIMATE_LABEL`; `parcel`; `answers` = a copy of `state.answers`
      **without** `mydistrict_access_code`; `evaluation = ev`; `uploads` (one
      `ManifestUpload` per included file, `sha256` lower-case hex via Web
-     Crypto); `missingDocuments` = ids of `c.missing`; `complete = c.ok`;
+     Crypto); `missingDocuments` = ids of `c.missing`; `pendingStaffConfirmation` = ids of `c.pendingStaffConfirmation`; `complete = c.ok`;
      `declaration` = `{ truthful, signature (trimmed), signedAt }` from
      `state.declaration` (`signedAt` defaults to `generatedAt`), or `null`
      when the state has none (code review C1).
@@ -1029,7 +1037,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | BP-ALL-021 | next:`site-conditions` | §9 | – |
 | BP-ALL-022 | next:`rp-change-notice` | §9 | – |
 | BP-ALL-023 | next:`tree-protection-barriers` | §9 | – |
-| BP-ALL-024 | pre:`PRE-TREE` (contribution; context on PRE-ENV/PRE-FS when those replace it) | §5 | – |
+| BP-ALL-024 | pre:`PRE-TREE` (contribution; context on PRE-ENV/PRE-FS when those replace it); doc:`arborist-report` | §5; doc: `(isBP \|\| isDEMO) && !MFC && yes(protected_trees_to_cut)` (§16 #37) | – |
 | BP-ALL-025 | warn:`nesting-season` | §8 | per §8 |
 | BP-ALL-026 | doc:`construction-fire-safety-plan` | `(isBP && A.work != demolition_only) \|\| separateDemo` | `MFC_NEW_ADD`: –; otherwise Q-FIRE-2 |
 | BP-ALL-027 | next:`wildfire-interface-protocol` | §9 | Q-FIRE-5 |
@@ -1053,7 +1061,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | BP-SFD-009 | doc:`rp:geotechnical` | `isBP && A.building_type != accessory && ((A.work == new && codePart == 9) \|\| yes(excavation_exceeds_1to1_to_property_line))` | – |
 | BP-SFD-010 | doc:`site-class-letter` | `isBP && SFDTYPE && A.work == new` | Q-SFD-2 |
 | BP-SFD-011 | contribution for declared RPs and context on every `rp:*` (§4.2) | §4.2 | – |
-| BP-SFD-012 | doc:`rp:building_envelope` | `isBP && ((MFC && codePart == 3) \|\| (SFD_SCOPE && A.work == new) \|\| (SFD_SCOPE && A.addition_area_m2 > 46) \|\| (SFD_SCOPE && A.alteration_area_m2 > 46) \|\| A.new_dwelling_units > 1 \|\| yes(envelope_nonprescriptive))` | branch via `alteration_area_m2` only: Q-SFD-5; others – |
+| BP-SFD-012 | doc:`rp:building_envelope` | `isBP && ((MFC && codePart == 3 && A.work chosen && !TI && !(D.strataKind == unit && interior-only work)) \|\| (SFD_SCOPE && A.work == new) \|\| (SFD_SCOPE && A.addition_area_m2 > 46) \|\| (SFD_SCOPE && A.alteration_area_m2 > 46) \|\| A.new_dwelling_units > 1 \|\| yes(envelope_nonprescriptive))` | branch via `alteration_area_m2` only: Q-SFD-5; others – |
 | BP-SFD-013 | doc:`rp:building_envelope` | `isBP && codePart == 9 && yes(no_roof_overhangs)` | – |
 | BP-SFD-014 | doc:`step-code` | `isBP && A.work == new && codePart == 9 && A.building_type != accessory && A.energy_path != passive_house` | – |
 | BP-SFD-015 | doc:`passive-house`; context on fee:`F-BP-R4` | `isBP && A.work == new && A.energy_path == passive_house` | – |
@@ -1230,7 +1238,7 @@ flag with no Q id; "–" means firm. Any 'unknown' answer used also flags (§2.2
 | EL-001 | doc:`electrical-application-form`; permit:`EL` (primary rowIds) | `isEL` | – |
 | EL-002 | q:`contractor_business_licence` | §10 | – |
 | EL-003 | doc:`electrical-declaration` | `isEL` | Q-EL-1 |
-| EL-004 | doc:`electrical-site-plan` | `isEL && yes(heat_pump_generator_ac_ev)` | – |
+| EL-004 | doc:`electrical-site-plan` | `isEL && yes(heat_pump_generator_ac_ev)` | `no(equipment_outdoors)`: flagged with a note; `unknown`: `equipment_outdoors` in `unsureAnswers` (§16 #38) |
 | EL-005 | doc:`load-calculation` | `isEL && yes(ev_charger)` | `A.building_type in {sfd, duplex, coach_house}`: –; otherwise (multi_family, commercial, institutional, industrial, accessory, absent): Q-EL-3 |
 | EL-006 | q:`electrical_value`; context on fee:`F-EL-1` | §10, §6.3 | – |
 | EL-007 | warn:`homeowner-electrical` | §8 | – |

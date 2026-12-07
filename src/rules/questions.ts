@@ -46,6 +46,9 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('construction_value', c.isBP || c.isDEMO, ['BP-ALL-005', 'F-BP-1']);
   ask('code_part', c.isBP && c.MFC, ['BP-ALL-010']);
   ask('occupancy_classes', c.MFC_FORM, ['BP-MFC-001']);
+  // Walkthrough 2, P4-1 / n14: which unit or suite, in a building with several (pre-filled from the parcel unit).
+  const multiUnit = c.type('multi_family', 'commercial', 'institutional', 'industrial', 'duplex') || c.TI || (P?.is_strata_unit ?? false);
+  ask('unit_number', (c.isBP && multiUnit && !workIn('new', 'demolition_only')) || (c.isTrade && multiUnit && RENO), c.isBP ? ['BP-MFC-001'] : c.isEL ? ['EL-001'] : ['MECH-001']);
   ask(['business_name', 'operation_type'], c.isBP && (c.type('commercial', 'institutional', 'industrial') || c.TI), ['BP-MFC-001']);
   // M10: "Alteration: interior only" already says the work is inside, so interior_only is implied there.
   ask('interior_only', c.isBP && workIn('tenant_improvement', 'repair', 'secondary_suite'), ['PRE-ENV', 'BP-ALL-023', 'BP-ALL-024', 'BP-ALL-009']);
@@ -68,7 +71,9 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('variance', c.isBP && site, ['BP-ALL-009', 'PRE-DVP', 'PRE-BOV']);
   ask('grinder_pump', c.isBP && c.S01TYPE, ['BP-SFD-028']);
   ask('grinder_pump', c.demolition, ['DEMO-002']);
-  ask(['creek_on_site', 'within_15m_top_of_bank'], (c.isBP && site) || c.isDEMO, c.isBP ? ['BP-SFD-032', 'PRE-ENV'] : ['DEMO-002', 'PRE-ENV']);
+  ask('creek_on_site', (c.isBP && site) || c.isDEMO, c.isBP ? ['BP-SFD-032', 'PRE-ENV'] : ['DEMO-002', 'PRE-ENV']);
+  // Walkthrough 2, n11: no creek on or next to the property means none within 15 m of the work.
+  ask('within_15m_top_of_bank', ((c.isBP && site) || c.isDEMO) && A.creek_on_site !== 'no', c.isBP ? ['BP-SFD-032', 'PRE-ENV'] : ['DEMO-002', 'PRE-ENV']);
   ask(['wildfire_dpa', 'foreshore_dpa'], P === null && (c.isBP || c.isDEMO), ['BP-SFD-032']);
   ask('wildfire_covenant', c.isBP && c.wildfireDpa && workIn('new'), ['PRE-WF']);
   // M10: not for work the applicant said is all inside the building.

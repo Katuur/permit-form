@@ -409,6 +409,11 @@ export interface Answers {
   occupancy_classes?: OccupancyClass[];
   business_name?: string;
   operation_type?: string;
+  /**
+   * Unit or suite the work is in, when the building has several (S32 address; S46/S51 construction
+   * address). Pre-filled from `parcel.unit`. Not read by any rule (applicant walkthrough 2, P4-1, n14). (engineer-added)
+   */
+  unit_number?: string;
   demolish_existing?: YesNoUnknown;
   /** (engineer-added name for the S02 structure-type field.) */
   demolition_structure?: DemolitionStructure;
