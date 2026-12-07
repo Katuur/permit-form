@@ -5,6 +5,7 @@
 import type { Answers, Evaluation, Owner, Parcel, Person } from '../rules/contract';
 import { PREREQUISITE_IDS, evaluate } from '../rules/contract';
 import { sanitizeAnswers } from '../rules/sanitize';
+import { contactNeeds } from './contacts';
 
 export type OwnerKind = 'person' | 'company' | 'strata';
 
@@ -30,8 +31,19 @@ export interface AddressDraft {
   dataAsOf: string | null;
 }
 
+/**
+ * Draft format. Version 1 had the steps in the order Property, Applicant and
+ * contacts, Project, Scope, Documents, Review; version 2 moved the contacts
+ * after the scope (see STEPS).
+ */
+export const DRAFT_VERSION = 2;
+
+/** Version-1 step index → current step index. */
+export const V1_STEP_MAP: readonly number[] = [0, 3, 1, 2, 4, 5];
+
 export interface Draft {
-  version: 1;
+  version: typeof DRAFT_VERSION;
+  /** Index into STEPS. */
   step: number;
   address: AddressDraft;
   parcel: Parcel | null;
@@ -48,7 +60,7 @@ export interface Draft {
 
 export function blankDraft(): Draft {
   return {
-    version: 1,
+    version: DRAFT_VERSION,
     step: 0,
     address: { query: '', label: null, rows: [], unitNote: null, manual: false, manualStreet: '', manualUnit: '', manualPostal: '', dataAsOf: null },
     parcel: null,
@@ -64,7 +76,7 @@ export function blankDraft(): Draft {
 /** Fields that are always part of the application (never follow-up questions). */
 export const CORE_FIELDS: readonly (keyof Answers)[] = [
   'permit', 'applicant_role', 'applicant', 'owners', 'description', 'tenant', 'designer', 'contractor', 'site_contact',
-  'inspection_email', 'site_address',
+  'inspection_email', 'site_address', 'professionals',
 ];
 
 function cleanPerson<T extends Person>(p: T | undefined): T | undefined {
@@ -99,7 +111,7 @@ export interface Compiled {
 export function compile(d: Draft): Compiled {
   const v = d.values;
   const a: Answers = { ...v };
-  for (const k of ['applicant', 'designer', 'site_contact', 'contractor'] as const) {
+  for (const k of ['applicant', 'designer', 'site_contact', 'contractor', 'tenant'] as const) {
     const p = cleanPerson(v[k] as Person | undefined);
     if (p) (a as Record<string, unknown>)[k] = p;
     else delete a[k];
@@ -117,8 +129,18 @@ export function compile(d: Draft): Compiled {
   const named = d.owners.filter((o) => o.name.trim());
   a.owner_is_corporation = named.some((o) => o.kind === 'company') ? 'yes' : 'no';
   a.owner_is_strata_corporation = named.some((o) => o.kind === 'strata') ? 'yes' : 'no';
-  if (v.applicant_role === 'tenant' && a.applicant) a.tenant = { ...a.applicant };
-  else delete a.tenant;
+  const pros: NonNullable<Answers['professionals']> = {};
+  for (const [disc, p] of Object.entries(v.professionals ?? {})) {
+    const c = cleanPerson(p);
+    if (c) pros[disc as keyof typeof pros] = c;
+  }
+  if (Object.keys(pros).length) a.professionals = pros;
+  else delete a.professionals;
+  // A tenant applicant is the tenant; otherwise the optional tenant block (tenant improvements).
+  if (v.applicant_role === 'tenant') {
+    if (a.applicant) a.tenant = { ...a.applicant };
+    else delete a.tenant;
+  }
   if (d.parcel === null && d.address.manual) {
     const t = manualAddressText(d.address);
     if (t) a.site_address = t;
@@ -141,6 +163,25 @@ export function compile(d: Draft): Compiled {
     if (next.approvals_in_hand) {
       const emitted = new Set(ev.prerequisites.filter((p) => p.gate !== 'beforeWork').map((p) => p.id));
       next.approvals_in_hand = next.approvals_in_hand.filter((id) => emitted.has(id) && PREREQUISITE_IDS.includes(id));
+    }
+    // Contacts the permit and scope no longer ask for are left out too (they stay in the draft).
+    const needs = contactNeeds(next, ev);
+    if (!needs.designer.shown) delete next.designer;
+    if (!needs.contractor.shown) delete next.contractor;
+    else if (!needs.contractor.tradeLicence && next.contractor?.trade_licence) {
+      const { trade_licence: _t, ...rest } = next.contractor;
+      void _t;
+      if (cleanPerson(rest)) next.contractor = rest;
+      else delete next.contractor;
+    }
+    if (!needs.siteContact.shown) delete next.site_contact;
+    if (!needs.inspectionEmail.shown) delete next.inspection_email;
+    if (!needs.tenant.shown && next.applicant_role !== 'tenant') delete next.tenant;
+    if (next.professionals) {
+      const keep = new Set(needs.professionals.map((p) => p.discipline));
+      const pr = Object.fromEntries(Object.entries(next.professionals).filter(([k]) => keep.has(k as never)));
+      if (Object.keys(pr).length) next.professionals = pr;
+      else delete next.professionals;
     }
     const same = JSON.stringify(next) === JSON.stringify(cur);
     cur = next;
@@ -181,10 +222,13 @@ function parcelOk(p: unknown): p is Parcel {
  * Check a stored draft field by field (code review C2). Anything with the
  * wrong type falls back to the blank value, so a hand-edited or out-of-date
  * draft cannot stop the form from loading. Returns null for a draft that is
- * not a version-1 object at all.
+ * not a version-1 or version-2 object at all. A version-1 draft (the old
+ * step order) is read with its step indexes mapped to the current order.
  */
 export function normalizeDraft(raw: unknown): Draft | null {
-  if (!isObj(raw) || raw.version !== 1) return null;
+  if (!isObj(raw) || (raw.version !== 1 && raw.version !== DRAFT_VERSION)) return null;
+  // Version 1 stored step indexes in the old order: map them to the current one.
+  const mapStep = (i: number): number => (raw.version === 1 ? (V1_STEP_MAP[i] ?? i) : i);
   const b = blankDraft();
   const a = isObj(raw.address) ? raw.address : {};
   const parcel = parcelOk(raw.parcel) ? raw.parcel : null;
@@ -217,9 +261,10 @@ export function normalizeDraft(raw: unknown): Draft | null {
   const badNumbers: Draft['badNumbers'] = {};
   if (isObj(raw.badNumbers)) for (const [k, v] of Object.entries(raw.badNumbers)) if (typeof v === 'string') badNumbers[k] = v;
   const decl = isObj(raw.declaration) ? raw.declaration : {};
-  const step = Number.isInteger(raw.step) ? Math.max(0, Math.min(5, raw.step as number)) : 0;
+  const last = V1_STEP_MAP.length - 1;
+  const step = Number.isInteger(raw.step) ? mapStep(Math.max(0, Math.min(last, raw.step as number))) : 0;
   return {
-    version: 1,
+    version: DRAFT_VERSION,
     step,
     address,
     parcel,
@@ -227,7 +272,7 @@ export function normalizeDraft(raw: unknown): Draft | null {
     owners: owners.length ? owners : b.owners,
     badNumbers,
     declaration: { truthful: decl.truthful === true, signature: str(decl.signature) },
-    attempted: ints(raw.attempted).filter((i) => i <= 5),
+    attempted: ints(raw.attempted).filter((i) => i <= last).map(mapStep),
     showSources: raw.showSources === true,
   };
 }

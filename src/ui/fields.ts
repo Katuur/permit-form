@@ -22,14 +22,25 @@ import {
 
 export type StepId = 'property' | 'people' | 'project' | 'scope' | 'documents' | 'review';
 
+/**
+ * Step order. The project and scope come before the contacts, because the
+ * permit and the work decide which contacts are needed (src/ui/contacts.ts).
+ * Drafts store the step as an index: when this order changes, bump
+ * DRAFT_VERSION in state.ts and map the old indexes there.
+ */
 export const STEPS: { id: StepId; label: string; title: string }[] = [
   { id: 'property', label: 'Property', title: 'Where is the work?' },
-  { id: 'people', label: 'Applicant and contacts', title: 'Who is applying?' },
   { id: 'project', label: 'Project', title: 'What are you applying for?' },
   { id: 'scope', label: 'Scope of work', title: 'Tell us about the scope' },
+  { id: 'people', label: 'Applicant and contacts', title: 'Who is involved?' },
   { id: 'documents', label: 'Documents', title: 'Permits and documents' },
   { id: 'review', label: 'Review and download', title: 'Check and download' },
 ];
+
+/** Index of a step in STEPS. */
+export function stepIndex(id: StepId): number {
+  return STEPS.findIndex((s) => s.id === id);
+}
 
 export type FieldKind = 'yn' | 'number' | 'choice' | 'multi' | 'text' | 'check' | 'mech' | 'handled';
 
@@ -226,7 +237,7 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   // ---- Scope: approvals
   approvals_in_hand: { step: S, section: 'Approvals you already have', kind: 'multi', src: 'new', optional: true, label: 'Which of these approvals do you already have?', hint: 'Tick only approvals that have been issued. Staff will check them.' },
 
-  // ---- Asked on the people step (owner types and contractor block)
+  // ---- Asked on the contacts step (owner types and contractor block)
   owner_is_corporation: { step: 'people', section: 'Owners', kind: 'handled', src: 'form' },
   owner_is_strata_corporation: { step: 'people', section: 'Owners', kind: 'handled', src: 'form' },
   contractor: { step: 'people', section: 'Contractor', kind: 'handled', src: 'form' },
