@@ -701,8 +701,10 @@ export function formView(vm: ViewModel): Html {
   const i = vm.draft.step;
   const st = STEPS[i] ?? STEPS[0]!;
   const last = i === STEPS.length - 1;
-  return html`<form class="card" id="form" novalidate aria-labelledby="step-title">
-    <p class="eyebrow" id="eyebrow">Step ${i + 1} of ${STEPS.length}: ${st.label}</p>
+  const pct = Math.round(((i + 1) / STEPS.length) * 100);
+  return html`<form class="card" id="form" novalidate aria-labelledby="step-title" data-step="${st.id}">
+    <div class="card-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <p class="eyebrow" id="eyebrow"><span class="step-ico" aria-hidden="true"></span>Step ${i + 1} of ${STEPS.length}: ${st.label}</p>
     ${errorSummary(vm.summary)}
     <h1 id="step-title" tabindex="-1">${st.title}</h1>
     <div id="step-${st.id}" class="step">${stepView(st.id, vm)}</div>
