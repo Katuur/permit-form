@@ -152,7 +152,10 @@ describe('checkCompleteness', () => {
     expect(c.invalid.length).toBe(1);
     expect(c.invalid[0]?.file).toBe(bad);
     expect(c.invalid[0]?.errors.map((x) => x.code)).toEqual(['not-pdf']);
-    expect(c.missing.map((d) => d.id)).toEqual(['site-plan']);
+    // Applicant walkthrough 2, P2-1 (§16 item 34): the SFD interior-alteration site plan is "Staff to confirm",
+    // so without a valid upload it is pending staff confirmation, not missing; the invalid file still fails.
+    expect(c.missing.map((d) => d.id)).toEqual([]);
+    expect(c.pendingStaffConfirmation.map((d) => d.id)).toEqual(['site-plan']);
   });
   it('validateUpload errors come before the signature error', () => {
     const e = evaluate(P, ANSWERS);
@@ -304,7 +307,9 @@ describe('buildPackage', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.manifest.complete).toBe(false);
-    expect(r.manifest.missingDocuments).toEqual(['site-plan']);
+    // P2-1 (§16 item 34): the flagged site plan is recorded as pending staff confirmation, not missing.
+    expect(r.manifest.missingDocuments).toEqual([]);
+    expect(r.manifest.pendingStaffConfirmation).toEqual(['site-plan']);
     expect(r.manifest.uploads.some((u) => u.requirementId === 'site-plan')).toBe(false);
     expect(Object.keys(unzipSync(r.zip)).some((n) => n.startsWith('uploads/site-plan/'))).toBe(false);
   });

@@ -742,6 +742,17 @@ function fmtSize(n: number): string {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
+/** Applicant walkthrough 2, P2-1: an application document only "Staff to confirm" never blocks the download. */
+export function pendingStaff(doc: DocumentItem): boolean {
+  return doc.when === 'application' && doc.staffToConfirm;
+}
+
+/** The plain reason a "Staff may ask for these" document is listed. */
+function staffReason(doc: DocumentItem): string {
+  const notes = doc.staffNotes ?? [];
+  return `Staff will tell you if they need this. ${notes.length ? notes.join(' ') : 'District staff have not confirmed that it applies to work like yours.'} You can upload it now if you have it.`;
+}
+
 function documentItem(doc: DocumentItem, vm: ViewModel): Html {
   const ev = vm.compiled.evaluation;
   const files = vm.uploads.filter((u) => u.requirementId === doc.id);
@@ -755,14 +766,16 @@ function documentItem(doc: DocumentItem, vm: ViewModel): Html {
     ? html`<span class="state ok"><span aria-hidden="true">✓</span> Included in your package</span>`
     : files.length
     ? html`<span class="state ok"><span aria-hidden="true">✓</span> ${plural(files.length, 'file')} added</span>`
-    : doc.when === 'application'
+    : doc.when === 'application' && doc.staffToConfirm
+      ? html`<span class="state later">Optional: staff may ask</span>`
+      : doc.when === 'application'
       ? html`<span class="state miss">${missingErr ? html`<span class="sr">Error: </span>` : ''}Missing</span>`
       : html`<span class="state later">${doc.when === 'beforeIssuance' ? 'Later: before issuance' : 'Later: before inspection'}</span>`;
   const primary = vm.draft.values.permit;
   return html`<li class="doc${missingErr ? ' missing' : ''}" id="doc-${did}">
     <div class="doc-main">
       <b id="doc-${did}-name">${doc.name}</b> ${staffBadge(doc, `d-${doc.id}`, (f) => fieldLabel(ev, f))}
-      <div class="why" id="doc-${did}-why">${doc.why}</div>
+      <div class="why" id="doc-${did}-why">${doc.why}${pendingStaff(doc) ? html` <span class="staff-why">${staffReason(doc)}</span>` : ''}</div>
       <div class="hint">${WHEN_LABELS[doc.when]} · ${DEPARTMENT_LABELS[doc.department]}${doc.permit !== primary ? ` · for the ${PERMIT_LABELS[doc.permit].toLowerCase()}` : ''}</div>
       ${files.length
         ? html`<ul class="files">${files.map(
@@ -780,19 +793,20 @@ function documentItem(doc: DocumentItem, vm: ViewModel): Html {
 
 function vDocuments(vm: ViewModel): Html {
   const ev = vm.compiled.evaluation;
-  const groups: [DocumentItem['when'], string, string][] = [
-    ['generated', 'Written from your answers', 'This online form is your application. We write these District forms from your answers and put them in your package, so you do not fill them in or upload them. Staff may still ask you to sign a paper copy.'],
-    ['application', 'Upload with your application', 'These must be uploaded before you can download the application package.'],
-    ['beforeIssuance', 'Needed before the permit is issued', 'You can upload these now or send them later.'],
-    ['beforeInspection', 'Needed before inspections', 'Listed so you know what is coming. Nothing to upload now.'],
+  const groups: [(d: DocumentItem) => boolean, string, string][] = [
+    [(d) => d.when === 'generated', 'Written from your answers', 'This online form is your application. We write these District forms from your answers and put them in your package, so you do not fill them in or upload them. Staff may still ask you to sign a paper copy.'],
+    [(d) => d.when === 'application' && !d.staffToConfirm, 'Upload with your application', 'These must be uploaded before you can download the application package.'],
+    [pendingStaff, 'Staff may ask for these', 'The District has not confirmed that these apply to your project. They do not stop you downloading the package. Upload them now if you have them, or wait for staff to tell you.'],
+    [(d) => d.when === 'beforeIssuance', 'Needed before the permit is issued', 'You can upload these now or send them later.'],
+    [(d) => d.when === 'beforeInspection', 'Needed before inspections', 'Listed so you know what is coming. Nothing to upload now.'],
   ];
   return html`<p class="lede">This list is built from your answers. Each item says why it is needed. Upload PDF files only, up to 25 MB each.</p>
   ${permitsSection(ev)}
   ${prerequisitesSection(ev)}
   <section class="block" aria-labelledby="docs-h" id="documents-list" tabindex="-1"><h2 id="docs-h">Documents</h2>
     <p class="hint">Files stay in this browser and go only into the package you download. They are not saved in your draft: if you reload the page, add them again.</p>
-    ${groups.map(([when, title, hint]) => {
-      const docs = ev.documents.filter((d) => d.when === when);
+    ${groups.map(([inGroup, title, hint]) => {
+      const docs = ev.documents.filter(inGroup);
       if (!docs.length) return '';
       return html`<h3>${title}</h3><p class="hint">${hint}</p><ul class="docs">${docs.map((d) => documentItem(d, vm))}</ul>`;
     })}
@@ -951,7 +965,7 @@ function vReview(vm: ViewModel): Html {
     ])}
     ${sumGroup('Documents', stepIndex('documents'), ev.documents.filter((x) => x.when !== 'beforeInspection').map((x): [string, string] => {
       const n = vm.uploads.filter((u) => u.requirementId === x.id).length;
-      return [x.name, x.when === 'generated' ? 'Written from your answers' : n ? plural(n, 'file') : x.when === 'application' ? 'Missing' : 'Later'];
+      return [x.name, x.when === 'generated' ? 'Written from your answers' : n ? plural(n, 'file') : pendingStaff(x) ? 'Not uploaded: staff may ask for it' : x.when === 'application' ? 'Missing' : 'Later'];
     }))}
   </div>
   ${permitsSection(ev)}
@@ -1041,7 +1055,7 @@ export function railView(vm: ViewModel, stepOk: (i: number) => boolean): Html {
 
 export function asideView(vm: ViewModel): Html {
   const ev = vm.compiled.evaluation;
-  const needed = ev.documents.filter((d) => d.when === 'application');
+  const needed = ev.documents.filter((d) => d.when === 'application' && !d.staffToConfirm);
   const have = needed.filter((d) => vm.uploads.some((u) => u.requirementId === d.id));
   const pct = needed.length ? Math.round((have.length / needed.length) * 100) : 0;
   const stops = ev.warnings.filter((w) => w.severity === 'stop');
@@ -1054,9 +1068,10 @@ export function asideView(vm: ViewModel): Html {
       ? html`<ul class="mini" id="aside-docs">${ev.documents.map((d) => {
           const gen = d.when === 'generated';
           const ok = gen || vm.uploads.some((u) => u.requirementId === d.id);
-          const later = d.when !== 'application';
-          const tag = gen ? html`<span class="hint"> · written from your answers</span>` : ok ? html`<span class="sr"> (uploaded)</span>` : later ? html`<span class="hint"> · ${d.when === 'beforeIssuance' ? 'later, before issuance' : 'later, before inspection'}</span>` : html`<span class="miss-text"> · missing</span>`;
-          return html`<li><span class="dot ${ok ? 'ok' : later ? '' : 'miss'}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${d.name}${tag}${d.staffToConfirm ? html` <span class="hint">· staff to confirm</span>` : ''}</span></li>`;
+          const staff = pendingStaff(d);
+          const later = d.when !== 'application' || staff;
+          const tag = gen ? html`<span class="hint"> · written from your answers</span>` : ok ? html`<span class="sr"> (uploaded)</span>` : staff ? html`<span class="hint"> · staff may ask</span>` : later ? html`<span class="hint"> · ${d.when === 'beforeIssuance' ? 'later, before issuance' : 'later, before inspection'}</span>` : html`<span class="miss-text"> · missing</span>`;
+          return html`<li><span class="dot ${ok ? 'ok' : later ? '' : 'miss'}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${d.name}${tag}${d.staffToConfirm && !staff ? html` <span class="hint">· staff to confirm</span>` : ''}</span></li>`;
         })}</ul>`
       : html`<p class="hint">Choose a permit and answer the project questions to see your list.</p>`}
   </section>

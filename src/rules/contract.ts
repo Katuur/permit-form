@@ -1059,8 +1059,13 @@ export interface UploadedFile extends FileLike {
 
 export interface CompletenessResult {
   ok: boolean;
-  /** Documents with when = 'application' that have no valid upload. */
+  /** Documents with when = 'application', not staffToConfirm, that have no valid upload. These block the package. */
   missing: DocumentItem[];
+  /**
+   * Documents with when = 'application' and staffToConfirm that have no valid upload (applicant
+   * walkthrough 2, P2-1). Staff may ask for them; they never block the package and never make `ok` false.
+   */
+  pendingStaffConfirmation: DocumentItem[];
   /** Uploads whose requirementId is not in evaluation.documents. */
   unexpected: UploadedFile[];
   /** Validation failures, keyed by file. */
@@ -1071,7 +1076,7 @@ export interface CompletenessResult {
   tooManyFiles: DocumentId[];
 }
 
-/** Presence check: every 'application' document has at least one valid upload. */
+/** Presence check: every 'application' document not flagged "Staff to confirm" has at least one valid upload. */
 export function checkCompleteness(evaluation: Evaluation, uploads: UploadedFile[]): CompletenessResult {
   return completeness(evaluation, uploads);
 }
@@ -1131,6 +1136,8 @@ export interface PackageManifest {
   uploads: ManifestUpload[];
   /** Ids of 'application' documents with no valid upload (empty when complete). */
   missingDocuments: DocumentId[];
+  /** Ids of 'Staff to confirm' application documents not uploaded: staff may ask for them. They do not affect `complete`. */
+  pendingStaffConfirmation: DocumentId[];
   complete: boolean;
   /** The signed declaration, or null when the state had none. */
   declaration: { truthful: boolean; signature: string; signedAt: string } | null;

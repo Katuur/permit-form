@@ -83,12 +83,17 @@ export function completeness(ev: Evaluation, uploads: UploadedFile[]): Completen
     if (!emitted.has(u.requirementId)) unexpected.push(u);
     else if (errors.length === 0) validFor.add(u.requirementId);
   }
-  const missing = ev.documents.filter((d) => d.when === 'application' && !validFor.has(d.id));
+  // Applicant walkthrough 2, P2-1: a document only "Staff to confirm" never blocks the package; it is listed
+  // as pending staff confirmation instead (RULES-CONTRACT.md §11, §16 item 34).
+  const notUploaded = ev.documents.filter((d) => d.when === 'application' && !validFor.has(d.id));
+  const missing = notUploaded.filter((d) => !d.staffToConfirm);
+  const pendingStaffConfirmation = notUploaded.filter((d) => d.staffToConfirm);
   const tooManyFiles = [...counts.entries()].filter(([, n]) => n > MAX_FILES_PER_REQUIREMENT).map(([id]) => id);
   const tooLarge = total > MAX_PACKAGE_BYTES;
   return {
     ok: missing.length === 0 && invalid.length === 0 && unexpected.length === 0 && tooManyFiles.length === 0 && !tooLarge,
     missing,
+    pendingStaffConfirmation,
     unexpected,
     invalid,
     tooLarge,

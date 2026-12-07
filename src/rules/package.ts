@@ -127,6 +127,7 @@ export async function buildApplicationPackage(state: PackageState, options: Pack
     evaluation: ev,
     uploads,
     missingDocuments: c.missing.map((x) => x.id),
+    pendingStaffConfirmation: c.pendingStaffConfirmation.map((x) => x.id),
     complete: c.ok,
     declaration,
     generatedForms: [],
@@ -236,7 +237,12 @@ function renderSummary(m: PackageManifest, ev: Evaluation, answers: Omit<Answers
       table(['Document', 'When', 'Uploaded files'], ev.documents.map((d) => [
         esc(d.name),
         esc(whenLabel[d.when]),
-        filesFor(d.id).join('<br>') || (generatedFor(d.id) ? `written from this application: ${esc(generatedFor(d.id)!.path)}` : 'not uploaded'),
+        filesFor(d.id).join('<br>') ||
+          (generatedFor(d.id)
+            ? `written from this application: ${esc(generatedFor(d.id)!.path)}`
+            : m.pendingStaffConfirmation.includes(d.id)
+              ? 'not uploaded: staff to confirm whether it is needed'
+              : 'not uploaded'),
       ])),
     ),
     section(
