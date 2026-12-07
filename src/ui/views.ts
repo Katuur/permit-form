@@ -449,7 +449,10 @@ function buildingsOnLot(vm: ViewModel): Html {
   const open = fc.expanded('existing_building') || (typed !== undefined && typed !== rec) || rec === null;
   if (rec === null && typed === undefined && !fc.expanded('existing_building')) return raw('');
   if (!open && rec !== null) {
-    return html`<p class="hint" id="existing-building">Buildings on the lot: <b>${EXISTING_LABELS[rec]}</b>, from District records. <button type="button" class="btn link" data-action="expand" data-key="existing_building">Something is wrong<span class="sr"> with the buildings on the lot</span></button></p>`;
+    // m3: a condo or commercial unit is not "a house".
+    const bt = fc.d.buildingType;
+    const recLabel = rec === 'principal' && bt && bt !== 'sfd' && bt !== 'duplex' && bt !== 'coach_house' ? `A building (${BUILDING_TYPE_LABELS[bt].toLowerCase()})` : EXISTING_LABELS[rec];
+    return html`<p class="hint" id="existing-building">Buildings on the lot: <b>${recLabel}</b>, from District records. <button type="button" class="btn link" data-action="expand" data-key="existing_building">Something is wrong<span class="sr"> with the buildings on the lot</span></button></p>`;
   }
   const cur = typed ?? rec ?? '';
   return html`<fieldset class="qset" id="existing-building"${describedBy('existing-building-hint')}>

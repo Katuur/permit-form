@@ -246,3 +246,58 @@ behaviour still exists):
 report (2586 Nelson Ave + Electrical: "Single family house" pre-filled, no
 "New construction", no description on Project), vacant lot, strata unit
 interior, commercial tenant improvement, demolition.
+
+## Applicant walkthrough (2026-12-07)
+
+`docs/reviews/applicant-walkthrough.md` walked the form as applicants. The
+contract changes are in RULES-CONTRACT.md §2.4 (new predicates, `staffNotes`),
+§2.5 (several types of work), §4.1 (generated application forms), §12
+(`forms/` in the package) and §16 items 21–33.
+
+**Acceptance tests changed** (each to follow a decision recorded in §16, none
+to relax a check):
+
+- `bp-common`, `bp-mfc-ti` (BP-ALL-001 / BP-MFC-001), `demolition` (DEMO-001),
+  `trade-permits` (EL-001, MECH-001): the District application form is
+  `when: 'generated'` and flagged, not a firm `application` upload (C1, §16
+  item 21). The online form is the application; staff may still ask for a
+  signed paper form, which is the open question the flag carries.
+- `bp-mfc-ti` awning (BP-MFC-020): the TI fixture adds `interior_only: 'no'`.
+  Interior-only work no longer asks about awnings over public property (M10,
+  item 29), so the test states that the work is outside too.
+- `bp-sfd`: deck site plan `[-BP-SFD-003]` → `[+BP-SFD-003]` flagged; pool
+  cross-sections `[-BP-SFD-006]` → `[+BP-SFD-006]` flagged; deck
+  `[-BP-SFD-006]` → `[+BP-SFD-004] [+BP-SFD-006]` flagged (M9, item 28: stricter
+  reading, flagged because the rows' "Applies to" may not cover decks and
+  pools). The `[-BP-SFD-006]` check moved to solar panels, which still get no
+  cross-sections. The climatic-data test uses an addition (m4, item 30).
+- `excluded-and-general`: asks `home_warranty_route` instead of
+  `residential_hpa_applies` (M8, item 27).
+- `scenarios-real-parcels`: new-house and new-building scenarios list
+  `EL:related` (EL-001, M7, item 26); the restaurant TI with a grease
+  interceptor lists `MECH:related`; the TI scenario expects no
+  `site-disclosure-may-apply` (m4, item 30).
+- `trade-permits`: `[-EL-001]` on a BP now uses an interior alteration with no
+  electrical work, and a new `[+EL-001]` test covers the related electrical
+  permit for a new house (item 26). `bc-hydro-service` is `beforeIssuance`
+  (m13, item 31: EL-008 says before work).
+- `upload-package`: the zip has `forms/S01-building-permit-application.html`
+  (C1, §12).
+- `workflow-audit`: `interior_only` is implied, not asked, for
+  "Alteration: interior only" (M10, item 29).
+
+**Tests added**: `tests/unit/applicant-walkthrough.test.ts` (114 tests):
+no required upload of a District form for every permit, building type and
+work (flow-dependency rule); multi-work unions (deck + pool, addition +
+suite, one application fee and one damage deposit); the review shows every
+contact entered (licences, FSR, owner 1 as applicant, required
+professionals); draft version 3 → 4; contacts and documents agree on
+"Staff to confirm"; trade hazmat survey; home-warranty routes; separate
+fee lines in the side panel. Plus a `[+EL-001]` acceptance test.
+
+**Unit and e2e tests changed**: `step-order` (a contractor applying is the
+contractor by default, M3), `review-fixes` (unknown draft version is now 5),
+`workflow-ui` (demolition is no longer pre-filled, m12; the structure is,
+M14); e2e helpers choose "Someone else" for a named owner, the electrical
+value is answered after the scope (m1), interior-only work skips the lot
+questions (M10), new houses answer who builds them (M8).

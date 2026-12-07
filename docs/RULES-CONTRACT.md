@@ -252,6 +252,46 @@ When a predicate that reads parcel data is **unknown** (e.g. `dpa(code) ==
 'unknown'`), the row table says whether the row fires; when it fires on an
 unknown parcel value it is always flagged (the Q id is given in §13).
 
+Applicant walkthrough additions (§16 items 21–33):
+
+```
+INTERIOR     := isBP && A.work in {alteration_interior, tenant_improvement, repair, secondary_suite}
+interiorOnly := A.interior_only ?? (isBP && A.work == alteration_interior ? 'yes' : undefined)
+SITE         := !(INTERIOR && interiorOnly == 'yes')        // lot questions and lot rows
+minorDemolition := DEMO of garage_carport | accessory | retaining_wall | other, on a lot
+                   whose record year exists and whose record is not outbuilding_only:
+                   pre1990 then reads A.built_pre_1990 (the record year is the house's)
+homeWarrantyRoute := A.home_warranty_route ?? (A.residential_hpa_applies == yes ? 'covered'
+                   : A.residential_hpa_applies == unknown ? 'unknown' : null)
+```
+
+Every branch may carry a `note` (plain reason). `Traceable.staffNotes` lists
+the notes of the flagged contributions; it is present only when
+`staffToConfirm` is true, so the contacts step and the documents step give
+the same reason.
+
+### 2.5 Several types of work on one building permit (applicant walkthrough C2)
+
+`A.work` stays the primary work. `A.additional_works?: WorkType[]` lists other
+work on the same building permit; only `combinableWork(A.work)` is kept
+(`demolition_only`, `building_move`, `temporary_building` and
+`tenant_improvement` stand alone; `new` takes small works only; other work
+takes small works and building work; one alteration kind and one pool kind at
+most). The question is asked when `isBP` and the list is not empty; the form
+offers only work the property allows (`allowedWork`).
+
+With additional work, `evaluate` evaluates the answers once per work
+(`{...A, work: w, additional_works: undefined}`) and merges the results
+(`src/rules/merge.ts`): permits, documents, prerequisites, warnings, next
+steps and questions are united by id (traces merged per §2.3; a document's
+`when` is the earliest of generated, application, beforeIssuance,
+beforeInspection; a prerequisite's gate the earliest; a warning's severity the
+strongest). Fees: `F-BP-1`/`F-BP-2` come from the first evaluation that is
+not solar, `F-BP-R1` is dropped when `F-BP-1` is present, one damage deposit
+(`F-DEP-1/2/3/4/8`, the largest) is kept, and other lines keep the largest
+amount; the fee summary is recomputed. `construction_value` is the value of
+all the work together.
+
 ---
 
 ## 3. Permits
@@ -397,9 +437,22 @@ otherwise. Department is fixed per id.
 ### 4.1 The application form
 
 `application-form` is emitted when `isBP && A.work != demolition_only`.
-Contributions (all firm): BP-ALL-001 always; BP-ALT-001 if `SFD_ALT`; BP-SS-001
+Contributions: BP-ALL-001 always; BP-ALT-001 if `SFD_ALT`; BP-SS-001
 if `SS`; BP-POOL-001 if `POOL`; BP-SOL-001 if `SOLAR`; BP-MFC-001 if `MFC_FORM`;
-BP-TI-001 if `TI`. (Its `name` mentions S32 when `MFC_FORM`, S01 otherwise.)
+BP-TI-001 if `TI`. Its `name` is the District form it replaces: "Building
+Permit Application Form – Single Family & Duplex" (S01), or "… – Commercial &
+Multi-Family" (S32) when `MFC_FORM`.
+
+**Generated forms (applicant walkthrough C1).** The online form is the
+application. `application-form`, `demolition-application-form`,
+`electrical-application-form` and `mechanical-application-form` have
+`when: 'generated'`: they are written from the answers into the package
+(`forms/S01-building-permit-application.html`, `forms/S32-…`, `forms/S02-…`,
+`forms/S46-…`, `forms/S51-…`, §12) and are never uploads, so
+`checkCompleteness` never lists them as missing. Every contribution is
+flagged with the note "District staff may still ask you to sign a paper copy
+of the form", because the District has not confirmed it accepts the generated
+form in place of its paper one.
 
 ### 4.2 Registered Professional documents (`rp:<discipline>`, `schedule-a`)
 
@@ -894,8 +947,10 @@ Everything happens in the browser; nothing is sent. `buildPackage(state, options
      `.pdf`. Example: `Site Survey (final).PDF` as the first file for
      `site-survey` → `uploads/site-survey/01-site-survey-final.pdf`.
    - **Zip** (`fflate` `zipSync`, PDFs stored without compression, every entry
-     dated `options.now`): `manifest.json` (2-space JSON), `summary.html`, then
-     the uploads in the order above. Unzipping yields exactly these entries.
+     dated `options.now`): `manifest.json` (2-space JSON), `summary.html`, one
+     `forms/<code>-<name>.html` per generated form (§4.1; also listed in
+     `manifest.generatedForms` and in an "Application form" section of
+     `summary.html`), then the uploads in the order above. Unzipping yields exactly these entries.
    - **manifest** (`PackageManifest`): `format: 'dwv-permit-package/1'`;
      `generatedAt = now.toISOString()`; `appVersion` (option, default
      `'0.1.0'`); `disclaimer = DISCLAIMER`; `feeEstimateLabel =
@@ -1373,7 +1428,7 @@ item is flagged with the question ids.
 
 | # | Item | Resolution in this contract |
 |---|---|---|
-| 1 | EL-011 scope | Trade-permit hazmat survey only for renovation work (`A.work in RENO`) in a pre-1990 building, per the matrix trigger; `work` is asked on trade permits (§10). Still flagged Q-HAZ-2. |
+| 1 | EL-011 scope | Trade-permit hazmat survey only for renovation work (`A.work in RENO`) in a pre-1990 building, per the matrix trigger; `work` is asked on trade permits (§10). Still flagged Q-HAZ-2. Narrowed further by item 23. |
 | 2 | BP-MFC-019 scope | Strata approval letter only when `A.work in {tenant_improvement, alteration_interior}` on a strata unit, per the matrix trigger (any building type). Q-MFC-5. |
 | 3 | F-LD-1 on a DEMO | Every `F-LD-1:*` line needs `isBP`: the matrix says the fees are collected at BP application. A separate DEMO has no ESC review fee. |
 | 4 | Rock volume caps | The matrix gives the caps precisely (s.6.1.1), so they are coded: warning `rock-volume-cap` (400 m³ below 885 m², else 600 m³; RS/RD zones), flagged Q-SOIL-1 because the 800 m³ consolidated-lot cap and the +15 % variance cannot be read from the data. |
@@ -1393,3 +1448,16 @@ item is flagged with the question ids.
 | 18 | Homeowner permits (workflow audit C5) | `homeowner_doing_own_work` is asked only under `homeownerAllowed` (EL-007 "own home"; S05 s.14.9, s.15.4). A stale `yes` elsewhere no longer removes the contractor. Duplex, coach house and bare-land strata stay offered (less strict would be to refuse them) but warning `homeowner-permit-check` is flagged for staff. |
 | 19 | Owner authorization on trade permits (workflow audit m7) | No change: BP-ALL-003 already applies to EL only, flagged ("EL?" in the matrix); MECH and SPR do not ask for it. |
 | 20 | Registered Professionals question on small SFD works (workflow audit m11) | Not narrowed: BP-SFD-011 (Schedule B for every engaged professional) applies to any SFD scope, so the optional `registered_professionals` question stays on every BP. |
+| 21 | District application forms (applicant walkthrough C1) | The online form is the application: the four District application forms are `when: 'generated'`, written into the package and never required uploads (§4.1). Flagged: staff may still ask for a signed paper form (open question for staff). |
+| 22 | Several types of work (C2) | `additional_works` with per-work evaluation and merge (§2.5). `work` keeps its meaning (primary work), so every existing rule and answer stays valid. |
+| 23 | EL-011 for trade work (M6) | The matrix row says "renovation work" and is NEEDS-STAFF. The trade permit asks `trade_opens_building` (pre-1990 renovation): `no` = no survey; `unknown` or unanswered = survey, flagged with the note that staff will confirm. |
+| 24 | Building envelope RP for Part 3 interior work (M1) | BP-SFD-012's Part 3 branch is narrowed: it needs a chosen work and not `TI` (the row's "Applies to" excludes BP-TI). For an MFC interior alteration or an interior-only repair the matrix is unclear, so the stricter reading is kept and flagged with a note. |
+| 25 | Architect, Schedule A, CFSP and Part 3 final package for interior work (M1) | Architect for one strata unit stays item 17, now with a note. Schedule A is flagged when every `rp:*` it coordinates is flagged. The construction fire safety plan (Q-FIRE-2) and `final-package-part3` are flagged with a note for TI and MFC alterations. The contacts step shows the same "Staff to confirm" and reason as the documents step (`staffNotes`). |
+| 26 | Related electrical and plumbing permits (M7) | EL-001 (S05 s.15.1): an electrical permit is listed as related for a new building (not accessory), when `trade_work` includes electrical, and (flagged) for a new pool; BP-TI-004 contributions are flagged for TI. MECH-001: related plumbing permit when `trade_work` includes plumbing or `mech_scope`/the TI has a grease interceptor; SPR-001 when `trade_work` includes sprinklers. `trade_work` is asked on renovation building permits. |
+| 27 | Home warranty (M8) | `home_warranty_route` (licensed builder, owner-builder, exempt, not sure) replaces the yes/no question; BP-ALL-016 fires for every route, with a route-specific document name, flagged when not sure. Older drafts' "Not sure" maps to "not sure". |
+| 28 | Deck and pool drawings (M9) | BP-SFD-003 (site plan), BP-SFD-004 (floor/roof plans, deck) and BP-SFD-006 (cross-sections) are applied to decks and pools as the stricter reading and flagged with a note: item 14 kept them on `SFD_SCOPE` because the matrix rows name other scopes. `deck_height_m`, `deck_area_m2` and `pool_type` are asked. |
+| 29 | Interior-only inferred from the work (M10) | `interior_only` is not asked for `alteration_interior` (it is implied); it is asked for TI, repair and suite work. Lot questions (ocean boundary, awning, variance, creek and similar) are not asked when `SITE` is false. The PRE-ENV interior warning needs an explicit `interior_only == yes`. |
+| 30 | Bylaw climatic data and site disclosure (m4) | `climatic-data` only when `SITE`; `site-disclosure-may-apply` only for new buildings or additions under Part 3. |
+| 31 | BC Hydro service (m13) | `bc-hydro-service` next step is `beforeIssuance`. |
+| 32 | Minor demolition year (m15) | For a garage, accessory building, wall or other structure the record year is the house's, so `pre1990` reads `built_pre_1990` (asked). The DEMO-004 to -008 deposit tier stays as coded (Q-FEE-4 open). |
+| 33 | Trade permit for a building under construction (M13) | `related_bp_number` (optional) is asked on trade permits for a new building and printed on the generated trade form. |

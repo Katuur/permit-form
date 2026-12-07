@@ -193,3 +193,51 @@ Where a District source supports a surprising requirement, I say so. In those ca
 **Counts:** 2 critical, 15 major, 17 minor.
 
 **Working well:** the property card's pre-fill, wildfire DP and tree-permit gating, gas routed to TSBC, demolition capping and housing-form handling, and no stale documents or answers after changing permit or work type (apart from the edited description).
+
+---
+
+## Resolution (2026-12-07)
+
+Contract decisions are recorded in `docs/RULES-CONTRACT.md` §2.4, §2.5, §4.1,
+§12 and §16 items 21–33; changed tests and why are in
+`tests/acceptance/CONTRACT-ISSUES.md` ("Applicant walkthrough"). Where the
+matrix is unclear the stricter reading is kept and marked "Staff to confirm"
+with a plain reason (`staffNotes`), shown the same way on the contacts step,
+the documents step and the review.
+
+| # | Status | What changed |
+|---|---|---|
+| C1 | Fixed | The online form is the application. The District application forms (S01/S32, S02, S46, S51) are `when: 'generated'`: written from the answers into `forms/` in the package and into an "Application form" section of `summary.html`, shown as "Included in your package" with no upload, never blocking the download. Flagged: staff may still ask for a signed paper form (open question). |
+| C2 | Fixed | "Other work on the same permit" (`additional_works`) offers only work that combines with the main work and that the property allows. Requirements are the union of each work's (merge rules in §2.5: one application fee, one damage deposit). `work` keeps its meaning. |
+| M1 | Fixed | Envelope RP not for TI (row's "Applies to"); flagged with a reason for MFC interior alterations. Architect for a strata unit, Schedule A (when all its RPs are flagged), construction fire safety plan and Part 3 final package flagged with reasons. Step 4 shows "Staff to confirm" (not "Required") where step 5 does. |
+| M2 | Fixed | The owner-authorization notice and the declaration hint appear only when the letter is listed, with "staff will tell you" wording when it is flagged (EL). Whether trade contractors need S33 stays an open staff question (§16 item 19). |
+| M3 | Fixed | "Me (the applicant) / Someone else" for owner 1, the architect or designer and the contractor; "Me" is the default when the role matches. Older drafts keep their typed contacts (draft version 4). |
+| M4 | Fixed | The review says "Registered Professionals you have engaged" and lists "Registered Professionals this project needs", with staff flags. |
+| M5 | Fixed | The review shows the business licence, trade licence, FSR name, number and class, and who is the applicant. |
+| M6 | Fixed | Trade permits in pre-1990 buildings ask "Will the work open walls, ceilings or floors?": No = no survey; Not sure = survey, flagged with a reason. |
+| M7 | Fixed | Related electrical permit for new buildings, electrical trade work and (flagged) new pools; flagged for TI. "Which trades will work on this?" on renovation building permits adds the related electrical, plumbing or sprinkler permit; a grease interceptor adds the plumbing permit. |
+| M8 | Fixed | "Who will build the new home?" (licensed builder, owner-builder, exempt, not sure), each with its own document; not sure is flagged. |
+| M9 | Fixed | Decks and pools get a site plan, plans (deck) and cross-sections, flagged as the stricter reading; deck height and area, and pool type, are asked. |
+| M10 | Fixed | `interior_only` is implied by "Alteration: interior only" and not asked; ocean-boundary, awning and other lot questions are hidden for interior-only work. |
+| M11 | Fixed | An edited description remembers the summary it was written against; when answers change, a warning says to check it, next to "Use the summary written from my answers". |
+| M12 | Fixed | Occupancy choices lead with plain examples ("Restaurant, café, bar, gym, church, school or community hall (A2)", "Homes and apartments (C)"). |
+| M13 | Fixed | Trade permits for a new building ask for the building permit number (optional); it goes into the description and the generated form. |
+| M14 | Partly fixed | The structure to demolish is pre-filled for a building permit with demolition too, and choosing a garage or shed on a lot with a house is not framed as contradicting records. Deferred: several structures in one demolition (multi-select) needs per-structure deposits and hazmat rules from staff. |
+| M15 | Fixed | The side panel and the fee table show "due with the application" and "due at issuance" separately and never add them; both say the District has not confirmed whether the application fee is credited (Q-FEE-1). |
+| m1 | Fixed | The electrical value is asked after the electrical scope. |
+| m2 | Fixed | An unconfirmed record value now says "Confirm or change: …". |
+| m3 | Partly fixed | "Buildings on the lot" names the building type for condo and commercial units (property step and review). Deferred: RG-2 zone label and truncated OCP text are in the source data. |
+| m4 | Fixed | The climatic-data note needs work outside or in the structure; the site disclosure note needs a new Part 3 building or addition. |
+| m5 | Fixed | "an architectural". |
+| m6 | Fixed | The tenant sentence is under the role options; the architect "why" depends on the building. |
+| m7 | Partly fixed | A company or strata owner is asked for the company or strata corporation name as on the title, with no separate "Company" field. Deferred: a separate signing-officer name field (the authorization letter is signed by the officer). |
+| m8 | Fixed | Changing who is applying refreshes the error summary; other answers keep the frozen summary until Continue (A2, N4). |
+| m9 | Partly fixed | Plumbing quantity fields appear only after choosing the parts of the work; grease interceptor is not offered for houses. Deferred: per-fixture-type counts and the duplex unit question (fee schedule counts fixtures in total). |
+| m10 | Partly fixed | "Is this a new sprinkler system?" is not asked for a new building. Deferred: splitting new and relocated heads, backflow count, and merging the Part 3 LoA with Schedule B (needs staff). |
+| m11 | Partly fixed | "Designed without roof overhangs?" has a one-line why. Deferred: asking size and storeys before the radio-amplification question. |
+| m12 | Fixed | Demolition is no longer pre-filled from records; the question reads "Will the building now on the lot be demolished for this project?". |
+| m13 | Fixed | BC Hydro service is before issuance; the owners-sign hint only when owner authorization is listed; abatement text is generic. |
+| m14 | Fixed | On a vacant lot the building types follow new-building rules (no coach house; zone types first, others under "Show other options"). |
+| m15 | Partly fixed | No house year in a garage or shed demolition description; the hazmat question asks the structure's own age. Deferred: deposit tier for small demolitions (Q-FEE-4). |
+| m16 | Partly fixed | The electrical site plan's reason no longer says "outdoor equipment". Deferred: asking indoor/outdoor location. |
+| m17 | Partly fixed | Business name and type of operation go into the description. Deferred: VCH default from the operation type, seats and unit area. |
