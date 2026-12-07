@@ -386,6 +386,12 @@ export class App {
     if (t instanceof HTMLInputElement && (t.type === 'radio' || t.type === 'checkbox' || t.type === 'file')) return;
     if (t.dataset.path) {
       this.setPath(t.dataset.path, t.value);
+      // M11: remember which generated summary the edited description was written against.
+      if (t.dataset.path === 'values.description') {
+        const basis = this.compiled?.generatedSummary;
+        if (basis) this.draft.values.description_basis = basis;
+        else delete this.draft.values.description_basis;
+      }
       this.render();
     } else if (t.dataset.field) {
       this.updateField(t);
@@ -472,14 +478,17 @@ export class App {
     if (t.type !== 'radio' && t.type !== 'checkbox') return;
     if (t.dataset.path) {
       this.setPath(t.dataset.path, t.type === 'checkbox' ? t.checked : t.dataset.bool ? t.value === 'true' : t.value);
-      this.render();
     } else if (t.dataset.field) {
       this.updateField(t);
-      this.render();
     } else if (t.dataset.mech) {
       this.updateMech(t);
-      this.render();
+    } else return;
+    // m8: a choice can fix or add problems (e.g. who is applying), so the error summary shown is refreshed.
+    if (this.summary?.step === this.draft.step) {
+      this.compiled = compile(this.draft);
+      this.freezeSummary();
     }
+    this.render();
   }
 
   // ---------------------------------------------------------------- address search
@@ -734,6 +743,7 @@ export class App {
       }
       case 'regen-summary': {
         delete this.draft.values.description;
+        delete this.draft.values.description_basis;
         this.render();
         document.getElementById('description')?.focus();
         return;

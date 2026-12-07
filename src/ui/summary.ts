@@ -9,8 +9,12 @@ import {
   DEMOLITION_STRUCTURE_LABELS,
   EL_SCOPE_LABELS,
   MECH_SCOPE_LABELS,
+  POOL_TYPE_LABELS,
   WORK_LABELS,
 } from './labels';
+
+/** m15: a garage, shed or wall is not the age the house record gives. */
+const MINOR_STRUCTURES = new Set(['garage_carport', 'accessory', 'retaining_wall', 'other']);
 
 /** Whole dollars, e.g. "$12,000". */
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
@@ -29,14 +33,28 @@ export function workSummary(a: Answers, p: Parcel | null): string {
   const address = p?.address_label ?? a.site_address ?? '';
   const at = address ? `, ${address}` : '';
   const building = a.building_type ? lower(BUILDING_TYPE_LABELS[a.building_type]) : '';
+  // M13: the building permit a trade permit belongs to.
+  const bp = a.related_bp_number?.trim() ? ` Building permit ${a.related_bp_number.trim()}.` : '';
   const num = (n: number | undefined, unit: string) => (typeof n === 'number' ? `${n.toLocaleString('en-CA')} ${unit}` : '');
   switch (a.permit) {
     case 'BP': {
-      const work = a.work ? WORK_LABELS[a.work] : 'Building work';
+      // C2: every type of work on the permit.
+      const extra = (a.additional_works ?? []).filter((w) => w !== a.work).map((w) => lower(WORK_LABELS[w]));
+      const work = a.work ? `${WORK_LABELS[a.work]}${extra.length ? `, with ${joinList(extra)}` : ''}` : 'Building work';
+      const works = [a.work, ...(a.additional_works ?? [])];
+      const deck = works.includes('deck')
+        ? [num(a.deck_area_m2, 'm²'), typeof a.deck_height_m === 'number' ? `${a.deck_height_m} m above the ground` : ''].filter(Boolean).join(', ')
+        : '';
+      const pool = works.some((w) => w === 'pool_new' || w === 'pool_repair') && a.pool_type ? lower(POOL_TYPE_LABELS[a.pool_type]) : '';
+      // m17: the business and what it does, for a tenant improvement.
+      const business = [a.business_name, a.operation_type].filter((x) => typeof x === 'string' && x.trim()).join(', ');
       const size = [num(a.storeys, a.storeys === 1 ? 'storey' : 'storeys'), num(a.building_floor_area_m2 ?? a.addition_area_m2 ?? a.alteration_area_m2, 'm²')].filter(Boolean).join(', ');
       const parts = [
         `${work}${building ? ` – ${building}` : ''}${at}.`,
         size ? `${size}.` : '',
+        business ? `For ${business}.` : '',
+        deck ? `Deck: ${deck}.` : '',
+        pool ? `Pool: ${pool}.` : '',
         a.includes_secondary_suite === 'yes' ? 'With a secondary suite.' : '',
         a.demolish_existing === 'yes' ? 'The existing building will be demolished.' : '',
         typeof a.construction_value === 'number' ? `Construction value ${money(a.construction_value)}.` : '',
@@ -46,7 +64,7 @@ export function workSummary(a: Answers, p: Parcel | null): string {
     case 'DEMO': {
       const what = a.demolition_structure ? lower(DEMOLITION_STRUCTURE_LABELS[a.demolition_structure]) : 'a building';
       const units = typeof a.demolition_units === 'number' ? ` (${a.demolition_units} units)` : '';
-      const year = p?.year_built ? `; built ${p.year_built}` : '';
+      const year = p?.year_built && !(a.demolition_structure && MINOR_STRUCTURES.has(a.demolition_structure)) ? `; built ${p.year_built}` : '';
       const cost = typeof a.construction_value === 'number' ? ` Demolition cost ${money(a.construction_value)}.` : '';
       return `Demolition of ${what}${units}${at}${year}.${cost}`;
     }
@@ -54,17 +72,17 @@ export function workSummary(a: Answers, p: Parcel | null): string {
       const scope = (a.el_scope ?? []).map((x) => lower(EL_SCOPE_LABELS[x]));
       const parts = [scope.length ? joinList(scope) : 'electrical work', a.trade_where ? WHERE[a.trade_where] : '', building].filter(Boolean);
       const value = typeof a.electrical_value === 'number' ? `; electrical value ${money(a.electrical_value)}` : '';
-      return `Electrical: ${parts.join(', ')}${at}${value}.`;
+      return `Electrical: ${parts.join(', ')}${at}${value}.${bp}`;
     }
     case 'MECH': {
       const scope = (a.mech_scope ?? []).map((x) => lower(MECH_SCOPE_LABELS[x]).replace(/ \(.*\)$/, ''));
       const parts = [scope.length ? joinList(scope) : 'plumbing work', a.trade_where ? WHERE[a.trade_where] : '', building].filter(Boolean);
-      return `Plumbing, drainage and hot water heating: ${parts.join(', ')}${at}.`;
+      return `Plumbing, drainage and hot water heating: ${parts.join(', ')}${at}.${bp}`;
     }
     case 'SPR': {
       const kind = a.new_sprinkler_system === 'yes' ? 'new sprinkler system' : a.new_sprinkler_system === 'no' ? 'alteration to an existing system' : 'sprinkler work';
       const heads = typeof a.sprinkler_heads_new_or_relocated === 'number' ? `, ${a.sprinkler_heads_new_or_relocated} new and relocated heads` : '';
-      return `Fire sprinklers: ${kind}${heads}${a.trade_where ? `, ${WHERE[a.trade_where]}` : ''}${at}.`;
+      return `Fire sprinklers: ${kind}${heads}${a.trade_where ? `, ${WHERE[a.trade_where]}` : ''}${at}.${bp}`;
     }
     default:
       return '';

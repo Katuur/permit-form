@@ -25,6 +25,7 @@ import {
   allowedDemolitionStructures,
   allowedRoles,
   allowedWork,
+  combinableWork,
   deriveFromParcel,
   propertyState,
   tradeWhereOptions,
@@ -51,7 +52,7 @@ import {
   plural,
 } from './labels';
 import type { Compiled, Draft, OwnerKind } from './state';
-import { manualAddressText } from './state';
+import { contractorIsApplicant, designerIsApplicant, manualAddressText, ownerIsApplicant } from './state';
 import { domId, fileTarget, type Problem } from './validate';
 
 export interface ViewModel {
@@ -122,6 +123,9 @@ interface PersonOpts {
   addressRequired?: boolean;
   /** Autofill tokens for the person using the form (WCAG 1.3.5); everyone else gets autocomplete off. */
   self?: boolean;
+  /** m7: a company or strata owner is named as on the land title. */
+  nameLabel?: string;
+  nameHint?: string;
 }
 
 function personFields(prefix: string, path: string, p: Person | undefined, vm: ViewModel, o: PersonOpts = {}): Html {
@@ -145,7 +149,7 @@ function personFields(prefix: string, path: string, p: Person | undefined, vm: V
         ${textInput(`${prefix}-cell`, `${path}.cell`, 'Cell', val('cell'), { type: 'tel', optional: true, autocomplete: ac('mobile tel') })}
       </div>`;
   return html`<div class="row">
-      ${textInput(`${prefix}-name`, `${path}.name`, 'Full name', val('name'), { optional: opt, autocomplete: ac('name'), error: problemFor(vm, `${prefix}-name`) })}
+      ${textInput(`${prefix}-name`, `${path}.name`, o.nameLabel ?? 'Full name', val('name'), { optional: opt, autocomplete: o.nameLabel ? 'off' : ac('name'), hint: o.nameHint, error: problemFor(vm, `${prefix}-name`) })}
       ${o.company !== false ? textInput(`${prefix}-company`, `${path}.company`, 'Company', val('company'), { optional: true, autocomplete: ac('organization') }) : ''}
     </div>
     <div class="row">
@@ -175,9 +179,11 @@ function staffBadge(item: Traceable, key: string, labelFor: (f: QuestionField) =
   if (!item.staffToConfirm) return raw('');
   const id = `tip-${domId(key)}`;
   const unsure = item.unsureAnswers.map(labelFor);
+  // M1/M6: the plain reason staff need to check, so step 4 and step 5 say the same thing.
+  const notes = item.staffNotes ?? [];
   return html`<span class="tt" data-rows="${item.rowIds.join(' ')}" data-questions="${item.questionIds.join(' ')}"><button type="button" class="badge staff" data-action="tip" aria-expanded="false" aria-controls="${id}"><span aria-hidden="true">?</span> Staff to confirm</button><span class="tip" id="${id}" hidden>District staff will check whether this applies to your project. You don't need to do anything now.${
-    unsure.length ? html` You answered “Not sure” to: ${unsure.join('; ')}.` : ''
-  }</span></span>`;
+    notes.length ? html` ${notes.join(' ')}` : ''
+  }${unsure.length ? html` You answered “Not sure” to: ${unsure.join('; ')}.` : ''}</span></span>`;
 }
 
 function fieldLabel(ev: Evaluation, f: QuestionField, v: Answers = {}): string {
@@ -234,8 +240,22 @@ function optionsFor(field: QuestionField, spec: FieldSpec, fc: FormCtx): { optio
     return { options: list.map((x) => ({ value: x, label: label(x) })), hidden: all.length - list.length, allKey: key };
   };
   const base = (x: string) => spec.options?.find((o) => o.value === x)?.label ?? x;
+  if (field === 'additional_works') {
+    // C2: other work that can go on the same building permit, from what the property allows.
+    const state = propertyState(fc.d, v.existing_building, v.building_type);
+    const allowed = allowedWork(state);
+    const list = v.work ? combinableWork(v.work).filter((w) => (allowed.includes(w) && !workTypeConflict(w, v.building_type)) || (Array.isArray(cur) && cur.includes(w))) : [];
+    return { options: list.map((x) => ({ value: x, label: WORK_LABELS[x] })), hidden: 0, allKey: null };
+  }
+  if (field === 'mech_scope') {
+    // m9: a grease interceptor is for a commercial kitchen, not a house.
+    const house = v.building_type === 'sfd' || v.building_type === 'duplex' || v.building_type === 'coach_house';
+    const sel = Array.isArray(cur) ? (cur as string[]) : [];
+    return { options: (spec.options ?? []).filter((o) => !(house && o.value === 'grease_interceptor') || sel.includes(o.value)), hidden: 0, allKey: null };
+  }
   if (field === 'building_type') {
-    return keep(allowedBuildingTypes(v.work, fc.d), BUILDING_TYPES, 'building_type:all', (x) => BUILDING_TYPE_LABELS[x as keyof typeof BUILDING_TYPE_LABELS]);
+    // m14: on a vacant lot every building is new, whatever the work answer says so far.
+    return keep(allowedBuildingTypes(fc.d.existing === 'none' && v.permit === 'BP' ? 'new' : v.work, fc.d), BUILDING_TYPES, 'building_type:all', (x) => BUILDING_TYPE_LABELS[x as keyof typeof BUILDING_TYPE_LABELS]);
   }
   if (field === 'work' && v.permit === 'BP') {
     const state = propertyState(fc.d, v.existing_building, v.building_type);
@@ -277,7 +297,13 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
   if (sug && showsRecordCard(field, sug, vm, fc)) return recordCard(field, label, sug, vm, src, error);
   const recordNote =
     sug && !same(value, sug.value)
-      ? html`<div class="hint recnote" id="q-${field}-rec">District records: ${sug.label} (${sug.reason}).${value !== undefined ? ' You chose something different, so staff will check it.' : ''}</div>`
+      ? html`<div class="hint recnote" id="q-${field}-rec">District records: ${sug.label} (${sug.reason}).${
+          value === undefined
+            ? ''
+            : field === 'demolition_structure' && ['garage_carport', 'accessory', 'retaining_wall', 'other'].includes(String(value))
+              ? ' The records describe the main building; a garage, shed, wall or other structure is often not recorded.'
+              : ' You chose something different, so staff will check it.'
+        }</div>`
       : '';
 
   if (spec.kind === 'yn' || spec.kind === 'choice') {
@@ -307,7 +333,10 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
     const options =
       field === 'approvals_in_hand'
         ? vm.compiled.evaluation.prerequisites.filter((p) => p.gate !== 'beforeWork').map((p) => ({ value: p.id, label: p.name }))
-        : (spec.options ?? []);
+        : field === 'additional_works' || field === 'mech_scope'
+          ? optionsFor(field, spec, fc).options
+          : (spec.options ?? []);
+    if (!options.length && field === 'additional_works') return raw('');
     const cur = new Set(Array.isArray(value) ? (value as string[]) : []);
     return html`<fieldset class="qset${error ? ' invalid' : ''}" id="qf-${field}"${describedBy(hintId, errId)}>
       <legend class="q">${label}${optTag} ${src}</legend>
@@ -486,7 +515,9 @@ function vProperty(vm: ViewModel): Html {
 
 function contactSection(id: string, need: ContactNeed, body: Html): Html {
   if (!need.shown) return raw('');
-  return html`<fieldset class="sect contact" id="${id}"${describedBy(`${id}-why`)}><legend>${need.title}${need.required ? html` <span class="pill warn">Required</span>` : ''}</legend>
+  // M1: the same "Staff to confirm" as the documents step when the rule behind the contact is unsure.
+  const pill = need.required ? html` <span class="pill warn">Required</span>` : need.staffToConfirm ? html` <span class="pill staff">Staff to confirm</span>` : '';
+  return html`<fieldset class="sect contact" id="${id}"${describedBy(`${id}-why`)}><legend>${need.title}${pill}</legend>
     <p class="hint why" id="${id}-why">${need.why}</p>
     ${body}
   </fieldset>`;
@@ -507,41 +538,67 @@ function vPeople(vm: ViewModel): Html {
   const roleErr = problemFor(vm, 'applicant_role') ?? problemFor(vm, 'tenant-role');
   const homeownerQ = ev.questions.find((q) => q.field === 'homeowner_doing_own_work');
   const contractorRole = role === 'contractor' || role === 'demolition_contractor';
-  const me = contractorRole && v.contractor_is_applicant === true;
+  const me = contractorIsApplicant(v);
+  const ownerMe = ownerIsApplicant(v);
+  const designerMe = designerIsApplicant(v);
+  const meChoice = (name: string, on: boolean, legend: string) =>
+    html`<fieldset class="qset" id="${name.replace(/_/g, '-')}"><legend class="q">${legend}</legend><div class="opts">
+      <label class="opt"><input type="radio" name="${name}" id="${name}-0" data-path="values.${name}" data-bool="true" value="true"${attr('checked', on)}>Me (the applicant)</label>
+      <label class="opt"><input type="radio" name="${name}" id="${name}-1" data-path="values.${name}" data-bool="true" value="false"${attr('checked', !on)}>Someone else</label>
+    </div></fieldset>`;
+  const ownerNames: Record<OwnerKind, { nameLabel?: string; nameHint?: string; company?: boolean }> = {
+    person: {},
+    company: { nameLabel: 'Company name', nameHint: 'As shown on the land title.', company: false },
+    strata: { nameLabel: 'Strata corporation name', nameHint: 'As shown on the land title, for example The Owners, Strata Plan LMS1234.', company: false },
+  };
+  const authNote =
+    needs.ownerAuthorization === 'required'
+      ? "Because you are not the registered owner, every owner must sign a Registered Owner's Authorization Letter. You will upload it on the Documents step."
+      : needs.ownerAuthorization === 'staff'
+        ? "Because you are not the registered owner, District staff will tell you if every owner must sign a Registered Owner's Authorization Letter."
+        : null;
   return html`<p class="lede">Tell us who is applying and who owns the property. The other contacts depend on the permit and work you chose, and each one says why it is asked.</p>
   <fieldset class="sect" id="who-applying"><legend>Who is applying</legend>
     <fieldset class="qset${roleErr ? ' invalid' : ''}" id="applicant_role"${describedBy(roles.includes('tenant') && 'applicant_role-hint', roleErr && 'applicant_role-err')}>
       <legend class="q">I am applying as the ${srcTag('form')}</legend>
-      ${roles.includes('tenant') ? html`<div class="hint" id="applicant_role-hint">Tenants can apply only for work in commercial, multi-family, institutional or industrial buildings, or for a tenant improvement.</div>` : ''}
       ${errMsg('applicant_role', roleErr)}
       <div class="opts">${shownRoles.map(
         (r, i) => html`<label class="opt"><input type="radio" name="applicant_role" id="applicant_role-${i}" data-path="values.applicant_role" value="${r}"${attr('checked', role === r)}${attr('aria-invalid', roleErr, 'true')}>${ROLE_LABELS[r]}</label>`,
       )}</div>
+      ${roles.includes('tenant') ? html`<div class="hint" id="applicant_role-hint">Tenants can apply only for work in commercial, multi-family, institutional or industrial buildings, or for a tenant improvement.</div>` : ''}
     </fieldset>
-    ${notOwner ? html`<div class="callout info" id="owner-authorization-note">Because you are not the registered owner, every owner must sign a Registered Owner's Authorization Letter. You will upload it on the Documents step.</div>` : ''}
+    ${notOwner && authNote ? html`<div class="callout info" id="owner-authorization-note">${authNote}</div>` : ''}
     ${homeownerQ ? questionControl(homeownerQ, vm) : ''}
   </fieldset>
   <fieldset class="sect"><legend>Applicant</legend>
     ${personFields('applicant', 'values.applicant', v.applicant, vm, { required: true, self: true, addressRequired: !!notOwner })}
   </fieldset>
   <fieldset class="sect" id="owners"><legend>Registered owners</legend>
-    <p class="hint">List every owner shown on the land title. If someone else is applying, every owner signs the Registered Owner's Authorization Letter.</p>
+    <p class="hint">List every owner shown on the land title.${needs.ownerAuthorization ? " If someone else is applying, every owner signs the Registered Owner's Authorization Letter." : ''}</p>
     ${needs.strataApproval ? html`<div class="callout info" id="strata-approval-note">The unit is in a strata, so the strata corporation must approve the work. You will upload the strata approval letter on the Documents step.</div>` : ''}
     ${vm.draft.owners.map(
       (o, i) => html`<fieldset class="owner" id="owner-${i}"><legend>Owner ${i + 1}</legend>
-        <fieldset class="qset"><legend class="q">This owner is</legend><div class="opts">${kinds.map(
-          ([k, l], j) => html`<label class="opt"><input type="radio" name="owner-${i}-kind" id="owner-${i}-kind-${j}" data-path="owners.${i}.kind" value="${k}"${attr('checked', o.kind === k)}>${l}</label>`,
-        )}</div></fieldset>
+        ${i === 0 && role === 'owner' ? meChoice('owner_is_applicant', ownerMe, 'Owner 1 is') : ''}
+        ${i === 0 && ownerMe
+          ? html`<p class="hint" id="owner-me">Your details above are used for owner 1.</p>`
+          : html`<fieldset class="qset"><legend class="q">This owner is</legend><div class="opts">${kinds.map(
+              ([k, l], j) => html`<label class="opt"><input type="radio" name="owner-${i}-kind" id="owner-${i}-kind-${j}" data-path="owners.${i}.kind" value="${k}"${attr('checked', o.kind === k)}>${l}</label>`,
+            )}</div></fieldset>
         ${o.kind === 'company' ? html`<div class="callout info">For a company owner, upload a corporate search showing who has signing authority. The owner's authorization must be signed by a signing officer.</div>` : ''}
         ${o.kind === 'strata' ? html`<div class="callout info">For a strata corporation, upload the AGM minutes naming the strata council members who sign.</div>` : ''}
-        ${personFields(`owner-${i}`, `owners.${i}`, o, vm, { required: i === 0 })}
+        ${personFields(`owner-${i}`, `owners.${i}`, o, vm, { required: i === 0, ...ownerNames[o.kind] })}`}
         ${vm.draft.owners.length > 1 ? html`<button type="button" class="btn link" data-action="remove-owner" data-index="${i}">Remove owner ${i + 1}<span class="sr"> ${o.name}</span></button>` : ''}
       </fieldset>`,
     )}
     <p><button type="button" class="btn" data-action="add-owner">Add another owner</button></p>
   </fieldset>
   ${contactSection('tenant-block', needs.tenant, personFields('tenant', 'values.tenant', v.tenant, vm))}
-  ${contactSection('designer-block', needs.designer, personFields('designer', 'values.designer', v.designer, vm, { required: needs.designer.required }))}
+  ${contactSection(
+    'designer-block',
+    needs.designer,
+    html`${role === 'architect_designer' ? meChoice('designer_is_applicant', designerMe, 'The architect or designer is') : ''}
+    ${designerMe ? html`<p class="hint" id="designer-me">Your details above are used for the architect or designer.</p>` : personFields('designer', 'values.designer', v.designer, vm, { required: needs.designer.required })}`,
+  )}
   ${needs.professionals.length
     ? html`<fieldset class="sect contact" id="professionals-block"><legend>Registered Professionals</legend>
         <p class="hint">Your answers need these Registered Professionals (engineers or other professionals who seal drawings and give letters of assurance). You upload their documents on the Documents step.${needs.coordinatingProfessional ? ' The owner also names one of them as the coordinating Registered Professional on Schedule A.' : ''}</p>
@@ -558,12 +615,7 @@ function vPeople(vm: ViewModel): Html {
     : contactSection(
         'contractor-block',
         c,
-        html`${contractorRole
-          ? html`<fieldset class="qset" id="contractor-is-applicant"><legend class="q">The contractor is</legend><div class="opts">
-              <label class="opt"><input type="radio" name="contractor_is_applicant" id="contractor_is_applicant-0" data-path="values.contractor_is_applicant" data-bool="true" value="true"${attr('checked', me)}>Me (the applicant)</label>
-              <label class="opt"><input type="radio" name="contractor_is_applicant" id="contractor_is_applicant-1" data-path="values.contractor_is_applicant" data-bool="true" value="false"${attr('checked', !me)}>Someone else</label>
-            </div></fieldset>`
-          : ''}
+        html`${contractorRole ? meChoice('contractor_is_applicant', me, 'The contractor is') : ''}
         ${me ? html`<p class="hint" id="contractor-me">Your details above are used for the contractor. Add the licence numbers below.</p>` : personFields('contractor', 'values.contractor', v.contractor, vm, { required: c.required })}
         <div class="row">
           ${textInput('contractor-licence', 'values.contractor.business_licence', 'West Vancouver or North Shore business licence number', v.contractor?.business_licence, { optional: true })}
@@ -632,12 +684,15 @@ function vScope(vm: ViewModel): Html {
   const v = vm.draft.values;
   const generated = vm.compiled.generatedSummary;
   const edited = typeof v.description === 'string' && v.description.trim() !== '' && v.description !== generated;
+  // M11: the applicant edited the description, then changed answers it was written from.
+  const stale = edited && typeof v.description_basis === 'string' && v.description_basis !== generated;
   const summary = vm.compiled.answers.permit
     ? html`<fieldset class="sect" id="summary-block"><legend>Summary of work</legend>
         <div class="f">
           <label for="description">Description of work ${srcTag('form')}</label>
           <div class="hint" id="description-hint">We wrote this from your answers. It goes on the application form as the description of work. You can edit it.</div>
           <textarea id="description" data-path="values.description" rows="3"${describedBy('description-hint')}>${v.description ?? generated}</textarea>
+          ${stale ? html`<div class="callout warn" id="description-stale">You changed some answers after editing this description. Check that it still describes the work, or use the summary written from your answers.</div>` : ''}
           ${edited ? html`<p><button type="button" class="btn link" data-action="regen-summary">Use the summary written from my answers</button></p>` : ''}
         </div>
         <div class="f">
@@ -691,8 +746,11 @@ function documentItem(doc: DocumentItem, vm: ViewModel): Html {
   const missingErr = problemFor(vm, `doc-${doc.id}`);
   const did = domId(doc.id);
   const inputId = fileTarget(doc.id);
-  const canUpload = doc.when !== 'beforeInspection';
-  const state = files.length
+  // C1: the District form this application replaces is written into the package; nothing to upload.
+  const canUpload = doc.when !== 'beforeInspection' && doc.when !== 'generated';
+  const state = doc.when === 'generated'
+    ? html`<span class="state ok"><span aria-hidden="true">✓</span> Included in your package</span>`
+    : files.length
     ? html`<span class="state ok"><span aria-hidden="true">✓</span> ${plural(files.length, 'file')} added</span>`
     : doc.when === 'application'
       ? html`<span class="state miss">${missingErr ? html`<span class="sr">Error: </span>` : ''}Missing</span>`
@@ -720,6 +778,7 @@ function documentItem(doc: DocumentItem, vm: ViewModel): Html {
 function vDocuments(vm: ViewModel): Html {
   const ev = vm.compiled.evaluation;
   const groups: [DocumentItem['when'], string, string][] = [
+    ['generated', 'Written from your answers', 'This online form is your application. We write these District forms from your answers and put them in your package, so you do not fill them in or upload them. Staff may still ask you to sign a paper copy.'],
     ['application', 'Upload with your application', 'These must be uploaded before you can download the application package.'],
     ['beforeIssuance', 'Needed before the permit is issued', 'You can upload these now or send them later.'],
     ['beforeInspection', 'Needed before inspections', 'Listed so you know what is coming. Nothing to upload now.'],
@@ -791,7 +850,7 @@ export function feeSection(ev: Evaluation): Html {
           <div><dt>Estimated deposits</dt><dd class="tabnum">${money(s.deposits)}</dd></div>
           <div><dt>Estimated fees for separate approvals</dt><dd class="tabnum">${money(s.separatePermits)}</dd></div>
         </dl>
-        ${ev.fees.some((f) => f.id === 'F-BP-2') ? html`<p class="hint" id="fee-credit-note">If the District credits the application fee against the permit fee, the amount due at issuance will be lower than shown.</p>` : ''}
+        ${ev.fees.some((f) => f.id === 'F-BP-2') ? html`<p class="hint" id="fee-credit-note">The application fee and the permit fee are shown separately and not added together. The District has not confirmed whether the application fee is credited against the permit fee: if it is, the amount due at issuance will be lower than shown.</p>` : ''}
         ${s.unpriced ? html`<p class="hint">${plural(s.unpriced, 'line')} could not be estimated from your answers.</p>` : ''}`
       : html`<p>No fees to estimate yet.</p>`}
   </section>`;
@@ -827,8 +886,27 @@ function vReview(vm: ViewModel): Html {
     if (src.source === 'confirmed') return `${text} (from District records, confirmed by you)`;
     return `${text} (you changed this; District records say: ${sugg[f]?.label ?? src.record})`;
   };
-  const row = (q: QuestionItem): [string, string] => [fieldLabel(ev, q.field, a), withSource(q.field, fmtAnswer(q.field, a[q.field], ev, a))];
+  // M4: the multi-choice answer is what the applicant has engaged, not what the project needs.
+  const reviewLabel = (f: QuestionField) => (f === 'registered_professionals' ? 'Registered Professionals you have engaged' : fieldLabel(ev, f, a));
+  const row = (q: QuestionItem): [string, string] => [reviewLabel(q.field), withSource(q.field, fmtAnswer(q.field, a[q.field], ev, a))];
   const needs = contactNeeds(a, ev);
+  // M5: every contact sub-field entered on step 4.
+  const con = a.contractor;
+  const conLine = [
+    personLine(con),
+    a.contractor_is_applicant ? '(the applicant)' : '',
+    con?.business_licence ? `Business licence ${con.business_licence}` : '',
+    con?.trade_licence ? `${needs.contractor.tradeLicence ?? 'Trade licence'} ${con.trade_licence}` : '',
+  ].filter(Boolean).join(' · ');
+  const fsr = [con?.fsr_name, con?.fsr_number ? `registration ${con.fsr_number}` : '', con?.fsr_class].filter(Boolean).join(' · ');
+  const requiredPros = needs.professionals.length
+    ? needs.professionals.map((pro) => `${pro.title}${pro.staffToConfirm ? ' (staff to confirm)' : ''}`).join('; ')
+    : null;
+  // m3: what stands on the lot, in words that fit the building.
+  const lotLabel = (x: NonNullable<Answers['existing_building']>) =>
+    x === 'principal' && a.building_type && a.building_type !== 'sfd' && a.building_type !== 'duplex' && a.building_type !== 'coach_house'
+      ? `A building (${BUILDING_TYPE_LABELS[a.building_type].toLowerCase()})`
+      : EXISTING_LABELS[x];
   const truthErr = problemFor(vm, 'decl-truthful');
   const sigErr = problemFor(vm, 'decl-signature');
   const ps = vm.packageStatus;
@@ -839,7 +917,7 @@ function vReview(vm: ViewModel): Html {
       ['Parcel', p ? `PID ${p.pid ?? '–'}` : 'No parcel matched; staff will confirm'],
       ['Zone', p?.zone ?? null],
       ['Year built', p?.year_built ? String(p.year_built) : null],
-      ['Buildings on the lot', a.existing_building ? withSource('existing_building', EXISTING_LABELS[a.existing_building]) : null],
+      ['Buildings on the lot', a.existing_building ? withSource('existing_building', lotLabel(a.existing_building)) : null],
     ])}
     ${sumGroup('Permit and work', stepIndex('project'), [
       ['Permit', v.permit ? PERMIT_LABELS[v.permit] : 'Not chosen'],
@@ -854,17 +932,23 @@ function vReview(vm: ViewModel): Html {
       ['Applying as', v.applicant_role ? ROLE_LABELS[v.applicant_role] : 'Not chosen'],
       ...qs.filter((q) => specFor(q.field).step === 'people').map(row),
       ['Applicant', personLine(a.applicant)],
-      ...d.owners.filter((o) => o.name.trim()).map((o, i): [string, string] => [`Owner ${i + 1}`, `${personLine(o)}${o.kind === 'company' ? ' (company)' : o.kind === 'strata' ? ' (strata corporation)' : ''}`]),
+      // Owners as they go into the package (owner 1 is the applicant when the owner applies).
+      ...(a.owners ?? []).map((o, i): [string, string] => {
+        const kind = a.owner_is_applicant && i === 0 ? 'person' : d.owners[i]?.kind;
+        return [`Owner ${i + 1}`, `${personLine(o)}${a.owner_is_applicant && i === 0 ? ' (the applicant)' : kind === 'company' ? ' (company)' : kind === 'strata' ? ' (strata corporation)' : ''}`];
+      }),
       ['Tenant', a.applicant_role === 'tenant' ? null : personLine(a.tenant)],
-      [needs.designer.title, personLine(a.designer)],
+      [needs.designer.title, `${personLine(a.designer)}${a.designer_is_applicant ? ' (the applicant)' : ''}`.trim() || null],
+      ['Registered Professionals this project needs', requiredPros],
       ...needs.professionals.map((pro): [string, string] => [pro.title, personLine(a.professionals?.[pro.discipline]) || 'Not given']),
-      [needs.contractor.title, `${personLine(a.contractor)}${a.contractor_is_applicant ? ' (the applicant)' : ''}`.trim() || null],
+      [needs.contractor.title, conLine || null],
+      ['Field Safety Representative', fsr || null],
       ['Site contact', personLine(a.site_contact)],
       ['Inspection notices', a.inspection_email],
     ])}
     ${sumGroup('Documents', stepIndex('documents'), ev.documents.filter((x) => x.when !== 'beforeInspection').map((x): [string, string] => {
       const n = vm.uploads.filter((u) => u.requirementId === x.id).length;
-      return [x.name, n ? plural(n, 'file') : x.when === 'application' ? 'Missing' : 'Later'];
+      return [x.name, x.when === 'generated' ? 'Written from your answers' : n ? plural(n, 'file') : x.when === 'application' ? 'Missing' : 'Later'];
     }))}
   </div>
   ${permitsSection(ev)}
@@ -881,7 +965,7 @@ function vReview(vm: ViewModel): Html {
     <li>We collect your personal information only to process this application, as allowed by BC's privacy law (the Freedom of Information and Protection of Privacy Act, FOIPPA). Questions: Legislative Services, 604-921-3497.</li></ul>
     <div class="f${truthErr ? ' invalid' : ''}">${errMsg('decl-truthful', truthErr)}
       <label class="check"><input type="checkbox" id="decl-truthful" data-path="declaration.truthful"${attr('checked', d.declaration.truthful)} aria-required="true"${attr('aria-invalid', truthErr, 'true')}${describedBy(truthErr && 'decl-truthful-err')}><span>Everything in this application is true and complete. All registered owners know about this application and agree to it. ${srcTag('form')}</span></label></div>
-    <div class="row">${textInput('decl-signature', 'declaration.signature', 'Type your full name as your signature', d.declaration.signature, { error: sigErr, hint: 'Owners still sign the authorization letters themselves.' })}</div>
+    <div class="row">${textInput('decl-signature', 'declaration.signature', 'Type your full name as your signature', d.declaration.signature, { error: sigErr, hint: needs.ownerAuthorization ? 'Owners still sign the authorization letters themselves.' : undefined })}</div>
   </fieldset>
   <section class="block download" aria-labelledby="dl-h"><h2 id="dl-h">Download application package</h2>
     <p>The zip contains a summary you can print, a file listing your answers and what you need to provide (with your signed declaration), and your uploaded PDFs. Nothing is sent to the District.</p>
@@ -965,9 +1049,10 @@ export function asideView(vm: ViewModel): Html {
     <div class="meter" role="img" aria-label="${have.length} of ${needed.length} documents uploaded"><i style="width:${pct}%"></i></div>
     ${ev.documents.length
       ? html`<ul class="mini" id="aside-docs">${ev.documents.map((d) => {
-          const ok = vm.uploads.some((u) => u.requirementId === d.id);
+          const gen = d.when === 'generated';
+          const ok = gen || vm.uploads.some((u) => u.requirementId === d.id);
           const later = d.when !== 'application';
-          const tag = ok ? html`<span class="sr"> (uploaded)</span>` : later ? html`<span class="hint"> · ${d.when === 'beforeIssuance' ? 'later, before issuance' : 'later, before inspection'}</span>` : html`<span class="miss-text"> · missing</span>`;
+          const tag = gen ? html`<span class="hint"> · written from your answers</span>` : ok ? html`<span class="sr"> (uploaded)</span>` : later ? html`<span class="hint"> · ${d.when === 'beforeIssuance' ? 'later, before issuance' : 'later, before inspection'}</span>` : html`<span class="miss-text"> · missing</span>`;
           return html`<li><span class="dot ${ok ? 'ok' : later ? '' : 'miss'}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${d.name}${tag}${d.staffToConfirm ? html` <span class="hint">· staff to confirm</span>` : ''}</span></li>`;
         })}</ul>`
       : html`<p class="hint">Choose a permit and answer the project questions to see your list.</p>`}
@@ -982,7 +1067,11 @@ export function asideView(vm: ViewModel): Html {
     : html`<p class="hint">Not known yet.</p>`}</section>
   <section class="panel" aria-labelledby="fee-h"><h2 id="fee-h">Fees <span class="pill warn">Estimate</span></h2>
     ${ev.fees.length
-      ? html`<p class="big tabnum">${money(s.application + s.issuance)}<small> estimated permit fees</small></p>
+      ? html`<dl class="feesum mini-fees" id="aside-fees">
+        <div><dt>Due with the application</dt><dd class="tabnum">${money(s.application)}</dd></div>
+        <div><dt>Due at issuance</dt><dd class="tabnum">${money(s.issuance)}</dd></div>
+      </dl>
+    ${ev.fees.some((f) => f.id === 'F-BP-2') ? html`<p class="hint" id="aside-fee-credit">The District has not confirmed whether the application fee is credited against the permit fee, so these are not added together.</p>` : ''}
     ${s.deposits ? html`<p class="hint">Plus ${money(s.deposits)} in refundable deposits (estimate).</p>` : ''}
     <p class="hint">${FEE_ESTIMATE_LABEL}</p>`
       : html`<p class="hint" id="fee-empty">Choose a permit and answer the project questions to see an estimate.</p>`}</section>

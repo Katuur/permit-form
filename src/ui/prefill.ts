@@ -47,7 +47,9 @@ export function suggestionsFor(d: Derived, v: Answers): Suggestions {
     add({ field: 'building_type', value: recType, confidence: d.confidence === 'high' ? 'high' : 'medium', reason: asOf, label: BUILDING_TYPE_LABELS[recType] });
   }
   const existing = v.existing_building ?? d.existing;
-  if (v.permit === 'DEMO' && d.demolitionStructureHint && existing !== 'none') {
+  // M14: also when a building permit demolishes the existing building first.
+  const demolishing = v.permit === 'DEMO' || (v.permit === 'BP' && v.demolish_existing === 'yes');
+  if (demolishing && d.demolitionStructureHint && existing !== 'none') {
     const conf = d.existing === 'outbuilding_only' || d.confidence === 'high' ? 'high' : d.confidence === 'medium' ? 'medium' : null;
     if (conf) add({ field: 'demolition_structure', value: d.demolitionStructureHint, confidence: conf, reason: asOf, label: DEMOLITION_STRUCTURE_LABELS[d.demolitionStructureHint] });
   }
@@ -56,10 +58,7 @@ export function suggestionsFor(d: Derived, v: Answers): Suggestions {
   if (v.permit === 'EL' && d.hasSuite !== null && (type === 'sfd' || type === 'duplex')) {
     add({ field: 'includes_secondary_suite', value: d.hasSuite ? 'yes' : 'no', confidence: 'medium', reason: asOf, label: d.hasSuite ? 'Yes' : 'No' });
   }
-  // M7: a new house on a lot with a house: it is probably being replaced.
-  if (v.permit === 'BP' && v.work === 'new' && existing === 'principal' && (type === 'sfd' || type === 'duplex') && d.buildingType !== null) {
-    add({ field: 'demolish_existing', value: 'yes', confidence: 'medium', reason: asOf, label: 'Yes' });
-  }
+  // m12: "will the house be demolished?" is the applicant's plan, not a District record, so it is not pre-filled.
   // M13: code part and occupancy hints for multi-family buildings.
   if (v.permit === 'BP' && d.codePartHint !== null && (v.building_type ?? recType) === recType && recType !== null && recType !== 'sfd' && recType !== 'duplex') {
     add({ field: 'code_part', value: d.codePartHint, confidence: 'medium', reason: asOf, label: `Part ${d.codePartHint}` });

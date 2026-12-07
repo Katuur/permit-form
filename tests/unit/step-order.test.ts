@@ -132,7 +132,11 @@ describe('contacts step validation and the application', () => {
 
   it('electrical permit: the contractor name and licence are required on the contacts step', () => {
     const d = base({ permit: 'EL', building_type: 'sfd', applicant_role: 'contractor', description: 'Panel' });
-    expect(problems('people', d)).toEqual(expect.arrayContaining(['contractor-name', 'contractor-trade', 'fsr-name', 'fsr-number']));
+    // Applicant walkthrough M3: a contractor applying is the contractor by default, so the name comes from the applicant.
+    expect(problems('people', d)).toEqual(expect.arrayContaining(['contractor-trade', 'fsr-name', 'fsr-number']));
+    expect(problems('people', d)).not.toContain('contractor-name');
+    d.values.contractor_is_applicant = false;
+    expect(problems('people', d)).toContain('contractor-name');
     d.values.contractor = { name: 'Sparks Ltd.', trade_licence: 'EC-1234', fsr_name: 'Fran FSR', fsr_number: 'FSR-77' };
     expect(problems('people', d)).toEqual([]);
   });

@@ -9,7 +9,7 @@ import { FIELD_SPECS, MECH_FIELDS, STEPS, isUnsureFollowUp, mechFieldsFor, shown
 import { contactNeeds } from './contacts';
 import { ROLE_LABELS } from './labels';
 import { applyHigh, suggestions } from './prefill';
-import type { Compiled, Draft } from './state';
+import { ownerIsApplicant, type Compiled, type Draft } from './state';
 
 export interface Problem {
   key: string;
@@ -41,7 +41,8 @@ function questionProblems(step: StepId, d: Draft, ev: Evaluation): Problem[] {
   const out: Problem[] = [];
   const order = Object.keys(FIELD_SPECS) as QuestionField[];
   // What the application uses: the applicant's answers, with high-confidence District-record values filled in.
-  const values = applyHigh(d.values, suggestions(d.parcel, d.values));
+  const sugg = suggestions(d.parcel, d.values);
+  const values = applyHigh(d.values, sugg);
   const asked = shownQuestions(ev, values).map((q) => q.field).sort((a, b) => order.indexOf(a) - order.indexOf(b));
   for (const field of asked) {
     const spec = specIn(field, values);
@@ -71,7 +72,9 @@ function questionProblems(step: StepId, d: Draft, ev: Evaluation): Problem[] {
     } else if (spec.kind === 'multi') {
       if (!Array.isArray(val) || val.length === 0) out.push({ key: field, target, message: `Choose at least one answer: ${label}` });
     } else if (val === undefined || val === '') {
-      out.push({ key: field, target, message: spec.kind === 'text' ? `Enter an answer: ${label}` : `Answer: ${label}` });
+      // m2: a District-record value is already showing and only needs "Yes, that's right".
+      const shown = sugg[field]?.confidence === 'medium' && !d.expanded.includes(field);
+      out.push({ key: field, target, message: shown ? `Confirm or change: ${label}` : spec.kind === 'text' ? `Enter an answer: ${label}` : `Answer: ${label}` });
     }
   }
   return out;
@@ -131,8 +134,11 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
     if (v.applicant_role && v.applicant_role !== 'owner' && !a.address?.trim()) {
       push('applicant-address', 'applicant-address', "Enter the applicant's mailing address. The Registered Owner's Authorization Letter needs it.");
     }
-    if (!d.owners.some((o) => o.name.trim())) push('owner-0-name', 'owner-0-name', 'Enter the name of at least one registered owner.');
+    // M3: an owner applying is owner 1, so their name is checked as the applicant's.
+    const ownerMe = ownerIsApplicant(v);
+    if (!ownerMe && !(compiled.answers.owners ?? []).some((o) => o.name.trim())) push('owner-0-name', 'owner-0-name', 'Enter the name of at least one registered owner.');
     d.owners.forEach((o, i) => {
+      if (ownerMe && i === 0) return;
       if (o.email?.trim() && !EMAIL_RE.test(o.email.trim())) push(`owner-${i}-email`, `owner-${i}-email`, `Check the email for owner ${i + 1}.`);
     });
     // Only the contacts this permit and scope ask for (src/ui/contacts.ts).
@@ -155,7 +161,9 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
             : `Enter the name of the ${label}.`,
         );
       }
-      const e = v[k]?.email?.trim();
+      // A contact who is the applicant is checked as the applicant (M3).
+      const isMe = (k === 'designer' && compiled.answers.designer_is_applicant) || (k === 'contractor' && compiled.answers.contractor_is_applicant);
+      const e = isMe ? undefined : v[k]?.email?.trim();
       if (e && !EMAIL_RE.test(e)) push(`${k}-email`, `${k}-email`, `Check the email for the ${label}.`);
     }
     if (needs.contractor.shown && needs.contractor.tradeLicenceRequired && needs.contractor.tradeLicence && !v.contractor?.trade_licence?.trim()) {

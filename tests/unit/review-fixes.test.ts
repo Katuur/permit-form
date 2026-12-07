@@ -187,7 +187,7 @@ describe('C2: stored drafts are checked field by field', () => {
     expect(d.values).toEqual({ permit: 'BP' });
     expect(d.attempted).toEqual([]);
     expect(() => compile(d)).not.toThrow();
-    expect(normalizeDraft({ version: 4 })).toBeNull();
+    expect(normalizeDraft({ version: 5 })).toBeNull();
     expect(loadDraft({ getItem: () => '{not json' }).step).toBe(0);
   });
 });

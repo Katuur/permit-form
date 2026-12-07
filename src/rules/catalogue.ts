@@ -173,7 +173,7 @@ export function docInfo(id: DocumentId, ctx: DocContext = {}): DocInfo {
     const sched = disc === 'landscaping' ? 'Schedule L' : 'Schedule B';
     return d(
       `${n} Registered Professional: sealed drawings, ${sched} and Declaration of Insurance`,
-      `This project needs a ${n.toLowerCase()} Registered Professional, who seals the drawings and gives a letter of assurance.`,
+      `This project needs ${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()} Registered Professional, who seals the drawings and gives a letter of assurance.`,
     );
   }
   return DOCS[id as FixedDocId];
@@ -388,4 +388,12 @@ export const QUESTION_PROMPTS: Partial<Record<QuestionField, string>> = {
   gas_work: 'Is there any gas work?',
   fuel_fired_or_chimney: 'Are you installing a fuel-fired appliance, fireplace or chimney?',
   suite_rented: 'Will the suite or coach house be rented?',
+  additional_works: 'Is any other work part of this project?',
+  trade_work: 'Does the work include electrical, plumbing or sprinkler work?',
+  home_warranty_route: 'Who will build the new home?',
+  trade_opens_building: 'Will the work open walls, ceilings or floors, or remove building materials?',
+  related_bp_number: 'What is the building permit number of the building under construction?',
+  deck_height_m: 'How high is the deck floor above the ground (m)?',
+  deck_area_m2: 'What is the area of the deck (m²)?',
+  pool_type: 'What type of pool is it?',
 };

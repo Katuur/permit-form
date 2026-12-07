@@ -43,8 +43,11 @@ export interface AddressDraft {
  * multi-selects replace their yes/no questions, the typed description becomes
  * the notes under a generated summary, and `expanded` records which
  * "Change" / "My project isn't listed" controls are open (see migrateV2Values).
+ * Version 4 (applicant walkthrough) adds "Me (the applicant)" for owner 1 and the
+ * architect, which, like the contractor's, is the default when the role matches;
+ * older drafts keep what was typed (see migrateV3Values).
  */
-export const DRAFT_VERSION = 3;
+export const DRAFT_VERSION = 4;
 
 /** Version-1 step index → current step index. */
 export const V1_STEP_MAP: readonly number[] = [0, 3, 1, 2, 4, 5];
@@ -92,7 +95,19 @@ export function blankDraft(): Draft {
 export const CORE_FIELDS: readonly (keyof Answers)[] = [
   'permit', 'applicant_role', 'applicant', 'owners', 'description', 'tenant', 'designer', 'contractor', 'site_contact',
   'inspection_email', 'site_address', 'professionals', 'notes', 'existing_building', 'contractor_is_applicant', 'record_sources',
+  'owner_is_applicant', 'designer_is_applicant', 'description_basis',
 ];
+
+/** M3: "Me (the applicant)" is the default when the role matches; only an explicit "Someone else" (false) turns it off. */
+export function ownerIsApplicant(v: Answers): boolean {
+  return v.applicant_role === 'owner' && v.owner_is_applicant !== false;
+}
+export function contractorIsApplicant(v: Answers): boolean {
+  return (v.applicant_role === 'contractor' || v.applicant_role === 'demolition_contractor') && v.contractor_is_applicant !== false;
+}
+export function designerIsApplicant(v: Answers): boolean {
+  return v.applicant_role === 'architect_designer' && v.designer_is_applicant !== false;
+}
 
 const TRADES = ['EL', 'MECH', 'SPR'];
 
@@ -149,12 +164,16 @@ export function compile(d: Draft): Compiled {
     if (typeof s === 'string' && s.trim()) a[k] = s.trim();
     else delete a[k];
   }
-  const owners = d.owners
+  // M3: an owner applying is owner 1 (their details are entered once, as the applicant).
+  const ownerDrafts: OwnerDraft[] = ownerIsApplicant(v)
+    ? [{ kind: 'person', ...(a.applicant ?? { name: '' }) }, ...d.owners.slice(1)]
+    : d.owners;
+  const owners = ownerDrafts
     .map(({ kind, ...o }) => cleanPerson<Owner>({ ...o, ...(kind === 'company' ? { signing_officer: true } : {}) }))
     .filter((o): o is Owner => o !== undefined);
   if (owners.length) a.owners = owners;
   else delete a.owners;
-  const named = d.owners.filter((o) => o.name.trim());
+  const named = ownerDrafts.filter((o) => (o.name ?? '').trim());
   a.owner_is_corporation = named.some((o) => o.kind === 'company') ? 'yes' : 'no';
   a.owner_is_strata_corporation = named.some((o) => o.kind === 'strata') ? 'yes' : 'no';
   const pros: NonNullable<Answers['professionals']> = {};
@@ -164,11 +183,19 @@ export function compile(d: Draft): Compiled {
   }
   if (Object.keys(pros).length) a.professionals = pros;
   else delete a.professionals;
-  // A contractor applying for their own permit enters themselves once (M15).
-  if (v.contractor_is_applicant === true && (v.applicant_role === 'contractor' || v.applicant_role === 'demolition_contractor') && a.applicant) {
+  // A contractor applying for their own permit enters themselves once (M15); "Me" is the default (M3).
+  if (contractorIsApplicant(v) && a.applicant) {
     const { name, company, address, postal_code, phone, cell, email } = a.applicant;
     a.contractor = cleanPerson({ ...(a.contractor ?? { name: '' }), name, company, address, postal_code, phone, cell, email });
+    a.contractor_is_applicant = true;
   } else delete a.contractor_is_applicant;
+  // M3: an architect or designer applying is the architect or designer.
+  if (designerIsApplicant(v) && a.applicant) {
+    a.designer = { ...a.applicant };
+    a.designer_is_applicant = true;
+  } else delete a.designer_is_applicant;
+  if (ownerIsApplicant(v)) a.owner_is_applicant = true;
+  else delete a.owner_is_applicant;
   // A tenant applicant is the tenant; otherwise the optional tenant block (tenant improvements).
   if (v.applicant_role === 'tenant') {
     if (a.applicant) a.tenant = { ...a.applicant };
@@ -224,6 +251,7 @@ export function compile(d: Draft): Compiled {
   // Not read by any rule: the generated summary (unless the applicant edited it) and where record values came from.
   const generated = workSummary(cur, d.parcel);
   if (!cur.description && generated) cur.description = generated;
+  if (cur.description === generated) delete cur.description_basis;
   const sources = recordSources(cur, d.values, sugg);
   if (sources.length) cur.record_sources = sources;
   else delete cur.record_sources;
@@ -307,8 +335,23 @@ export function migrateV2Values(values: Answers): Answers {
   return v;
 }
 
+/**
+ * Map the values of a version-3 draft (or older, after migrateV2Values) to version 4 (applicant
+ * walkthrough). "Me (the applicant)" is now the default for owner 1, the architect and the contractor
+ * when the role matches; an older draft had "Someone else" and its typed details, so that is kept.
+ * The yes/no home-warranty answer "Not sure" carries over to "Who will build the new home?".
+ */
+export function migrateV3Values(values: Answers): Answers {
+  const v: Answers = { ...values };
+  if (v.applicant_role === 'owner' && v.owner_is_applicant === undefined) v.owner_is_applicant = false;
+  if (v.applicant_role === 'architect_designer' && v.designer_is_applicant === undefined) v.designer_is_applicant = false;
+  if ((v.applicant_role === 'contractor' || v.applicant_role === 'demolition_contractor') && v.contractor_is_applicant === undefined) v.contractor_is_applicant = false;
+  if (v.home_warranty_route === undefined && v.residential_hpa_applies === 'unknown') v.home_warranty_route = 'unknown';
+  return v;
+}
+
 export function normalizeDraft(raw: unknown): Draft | null {
-  if (!isObj(raw) || (raw.version !== 1 && raw.version !== 2 && raw.version !== DRAFT_VERSION)) return null;
+  if (!isObj(raw) || (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== DRAFT_VERSION)) return null;
   // Version 1 stored step indexes in the old order: map them to the current one.
   const mapStep = (i: number): number => (raw.version === 1 ? (V1_STEP_MAP[i] ?? i) : i);
   const b = blankDraft();
@@ -332,7 +375,7 @@ export function normalizeDraft(raw: unknown): Draft | null {
   }
   const { mydistrict_access_code: _pin, ...clean } = sanitizeAnswers(raw.values);
   void _pin;
-  const values = raw.version === DRAFT_VERSION ? clean : migrateV2Values(clean);
+  const values = raw.version === DRAFT_VERSION ? clean : migrateV3Values(raw.version === 3 ? clean : migrateV2Values(clean));
   if (typeof values.trade_where === 'string' && !(TRADE_WHERE as readonly string[]).includes(values.trade_where)) delete values.trade_where;
   if (values.existing_building !== undefined && !['none', 'principal', 'outbuilding_only'].includes(values.existing_building)) delete values.existing_building;
   const kinds: OwnerKind[] = ['person', 'company', 'strata'];

@@ -51,8 +51,11 @@ describe('C1, C6: pre-filled from District records, never silently', () => {
     expect(c.answers.building_type).toBeUndefined();
     expect(c.answers.existing_building).toBe('none');
   });
-  it('a new house on a lot with a house suggests demolishing it (to confirm)', () => {
-    expect(suggestions(nelson(), { permit: 'BP', work: 'new', building_type: 'sfd' }).demolish_existing).toMatchObject({ value: 'yes', confidence: 'medium' });
+  // Applicant walkthrough m12: demolishing is the applicant's plan, not a District record, so it is no longer
+  // pre-filled; once they say yes, the structure to demolish comes from the records (M14).
+  it('a new house on a lot with a house: demolition is asked, not pre-filled; the structure is suggested once it is', () => {
+    expect(suggestions(nelson(), { permit: 'BP', work: 'new', building_type: 'sfd' }).demolish_existing).toBeUndefined();
+    expect(suggestions(nelson(), { permit: 'BP', work: 'new', building_type: 'sfd', demolish_existing: 'yes' }).demolition_structure).toMatchObject({ value: 'sfd' });
   });
   it('condo unit: multi-family from the records, residential occupancy suggested', () => {
     const s = suggestions(condo(), { permit: 'BP', work: 'alteration_interior' });
