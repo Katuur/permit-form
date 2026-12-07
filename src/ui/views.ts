@@ -35,7 +35,7 @@ import {
 import type { AddressMatch, ParcelCandidate } from '../data/parcels';
 import { attr, html, raw, type Html } from './html';
 import { type ContactNeed, contactNeeds } from './contacts';
-import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, isUnsureFollowUp, mechFieldsFor, shownQuestions, specFor, specIn, stepIndex, type FieldSpec, type Option, type StepId } from './fields';
+import { FIELD_SPECS, MECH_FIELDS, SECTIONS, STEPS, isUnsureFollowUp, mechFieldsFor, mechRequiredKeys, shownQuestions, specFor, specIn, stepIndex, type FieldSpec, type Option, type StepId } from './fields';
 import { type Suggestion, type Suggestions, applyHigh, suggestions } from './prefill';
 import {
   BUILDING_TYPE_LABELS,
@@ -363,6 +363,9 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
   }
   if (spec.kind === 'mech') {
     const m = (vm.draft.values.mech ?? {}) as Record<string, unknown>;
+    // P6-1: each quantity says whether it is required, as validation treats it.
+    const req = new Set(mechRequiredKeys(fc.eff));
+    const anyReq = req.size > 0;
     return html`<fieldset class="qset" id="qf-${field}"${describedBy(hintId)}>
       <legend class="q">${label}${optTag} ${src}</legend>${hint}
       <div class="row">${mechFieldsFor(fc.eff).map((mf) => {
@@ -373,7 +376,8 @@ function questionControl(q: QuestionItem, vm: ViewModel): Html {
         const err = problemFor(vm, `mech.${mf.key}`);
         const shown = bad ?? (Array.isArray(m[mf.key]) ? (m[mf.key] as number[]).join('; ') : m[mf.key] === undefined ? '' : String(m[mf.key]));
         const hintM = mf.hint ? html`<div class="hint" id="mech-${mf.key}-hint">${mf.hint}</div>` : '';
-        return html`<div class="f${err ? ' invalid' : ''}"><label for="mech-${mf.key}">${mf.label}</label>${hintM}${errMsg(`mech-${mf.key}`, err)}<input type="text" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="${mf.kind}" inputmode="decimal" autocomplete="off" value="${shown}"${attr('aria-invalid', err, 'true')}${describedBy(mf.hint && `mech-${mf.key}-hint`, err && `mech-${mf.key}-err`)}></div>`;
+        const tag = anyReq && !req.has(mf.key) ? html` <span class="opt-tag">(optional)</span>` : '';
+        return html`<div class="f${err ? ' invalid' : ''}"><label for="mech-${mf.key}">${mf.label}${tag}</label>${hintM}${errMsg(`mech-${mf.key}`, err)}<input type="text" id="mech-${mf.key}" data-mech="${mf.key}" data-kind="${mf.kind}" inputmode="decimal" autocomplete="off" value="${shown}"${attr('aria-required', req.has(mf.key), 'true')}${attr('aria-invalid', err, 'true')}${describedBy(mf.hint && `mech-${mf.key}-hint`, err && `mech-${mf.key}-err`)}></div>`;
       })}</div>
     </fieldset>`;
   }

@@ -17,6 +17,11 @@ export const common: RuleModule = {
   documents(c: Ctx, out: Out) {
     const bpApp = c.isBP && !c.work('demolition_only');
 
+    // BP-ALL-024 (applicant walkthrough 2, P3-2): each protected tree to be cut needs a tree cutting permit
+    // "with an ISA-certified arborist report (contents in s.8.2)". Multi-family and commercial projects get
+    // the Tree Management Plan and arborist report of BP-MFC-046 instead (mfc-ti.ts).
+    out.doc('arborist-report', 'BP-ALL-024', and(c.isBP || c.isDEMO, !c.MFC, c.yes('protected_trees_to_cut')));
+
     // §4.1 application form: BP-ALL-001 always, plus the area rows.
     if (bpApp) {
       out.doc('application-form', 'BP-ALL-001', []);

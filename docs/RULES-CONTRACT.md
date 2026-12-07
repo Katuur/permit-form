@@ -411,6 +411,7 @@ otherwise. Department is fixed per id.
 | `traffic-control-signage-plan` | Traffic control signage plan and site signage | beforeIssuance | BP | land_development | BP-MFC-042 |
 | `works-services-agreement` | Works and Services Agreement | beforeIssuance | BP | land_development | BP-MFC-045 |
 | `tree-management-plan` | Tree Management Plan, arborist report, arborist commitment | application | BP | environment | BP-MFC-046 |
+| `arborist-report` | Arborist report (ISA-certified) for the tree cutting permit: `(isBP \|\| isDEMO) && !MFC && yes(protected_trees_to_cut)` (§16 item 37) | beforeIssuance | BP (DEMO when isDEMO) | environment | BP-ALL-024 |
 | `bc-building-code-checklist` | BC Building Code Checklist (EGBC/AIBC) | application | BP | permits_inspections | BP-MFC-047 |
 | `part9-step-code-dvr` | Part 9 Step Code Design Verification Report | application | BP | permits_inspections | BP-MFC-048 |
 | `ti-drawings` | TI / interior alteration drawings | application | BP | permits_inspections | BP-TI-007, BP-MFC-003 |

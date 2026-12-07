@@ -4,7 +4,7 @@
  * District paper form ("DWV form") or new in the online form ("New").
  * The question text defaults to the prompt evaluate() returns.
  */
-import type { Answers, Evaluation, QuestionField, QuestionItem } from '../rules/contract';
+import type { Answers, Evaluation, MechScope, QuestionField, QuestionItem } from '../rules/contract';
 import { TRADE_WHERE } from '../rules/derive';
 import { BUILDING_TYPES, DISCIPLINES, EL_SCOPES, MECH_SCOPES, OCCUPANCY_CLASSES, TRADE_WORKS, WORK_TYPES } from '../rules/contract';
 import {
@@ -240,7 +240,7 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
   radio_exempt_wood_frame: {
     step: S, section: 'Design and professionals', kind: 'yn', src: 'new',
     label: 'Does the building meet all of these: all wood frame; no metal cladding; no Low-E glass; no floor below ground; under 5,000 m²; under 12 m tall?',
-    hint: 'If not, you may need equipment that lets firefighters’ radios work inside the building.',
+    hint: 'Asked because the building is over 3 storeys or over 400 m² (or the size is not entered yet). Buildings of 3 storeys or less and 400 m² or less are exempt from the Radio Amplification Bylaw. A larger building is exempt only if it meets all of these; if not, Fire & Rescue may need equipment that lets firefighters’ radios work inside it.',
   },
   no_roof_overhangs: { step: S, section: 'Design and professionals', kind: 'yn', src: 'new', label: 'Is the building designed without roof overhangs?', hint: 'Without overhangs, rain runs straight down the walls, so a building envelope professional must design the walls.' },
   envelope_nonprescriptive: { step: S, section: 'Design and professionals', kind: 'yn', src: 'new', label: 'Is the outside of the building (walls, roof, windows) designed by an engineer instead of following the standard Building Code details?' },
@@ -260,6 +260,11 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
     hint: 'Choose every discipline you have engaged. Leave all unticked if none yet.',
     options: opts(DISCIPLINE_LABELS, DISCIPLINES),
   },
+  unit_affects_fire_separations: {
+    step: S, section: 'Design and professionals', kind: 'yn', src: 'new',
+    label: 'Does the work change the exits, the walls to the corridor, or the fire separations between your unit and the rest of the building?',
+    hint: 'For example moving the entry door, opening a wall to the hallway, or changing sprinklers or fire alarms. A kitchen or bathroom renovation inside the unit usually does not. If it does, a registered architect must seal the drawings.',
+  },
   common_egress_firewalls: { step: S, section: 'Design and professionals', kind: 'yn', src: 'new', label: 'Do units share exits (such as shared hallways or stairs), and are there fire walls between parts of the building?' },
   alternative_solution: { step: S, section: 'Design and professionals', kind: 'yn', src: 'form', label: 'Does any part of the design meet the Building Code in a different way than the Code describes (an “alternative solution”)?' },
   vch_regulated_use: { step: S, section: 'Design and professionals', kind: 'yn', src: 'form', label: 'Is the use regulated by Vancouver Coastal Health (food, pool, personal services, daycare)?' },
@@ -268,6 +273,11 @@ export const FIELD_SPECS: Partial<Record<QuestionField, FieldSpec>> = {
 
   // ---- Scope: electrical
   el_scope: { step: S, section: 'Electrical', kind: 'multi', src: 'form', label: 'What does the electrical work include?', hint: 'Choose all that apply.', options: opts(EL_SCOPE_LABELS, EL_SCOPES) },
+  equipment_outdoors: {
+    step: S, section: 'Electrical', kind: 'yn', src: 'new',
+    label: 'Will any of the heat pump, air conditioner, generator or EV charger equipment be outdoors?',
+    hint: 'For example a heat pump unit beside the house or a charger in the driveway. Answer No if it is all inside, such as a charger on a garage wall. Outdoor equipment needs a site plan showing where it goes.',
+  },
   el_service_type: { step: S, section: 'Electrical', kind: 'choice', src: 'form', label: 'Is the service overhead or underground?', options: [{ value: 'overhead', label: 'Overhead' }, { value: 'underground', label: 'Underground' }] },
   // m1: the value is asked with the scope it prices.
   electrical_value: { step: S, section: 'Electrical', kind: 'number', src: 'form', unit: '$', label: 'Value of the electrical work ($)', hint: 'Materials, fixtures and labour. Used for the permit fee.' },
@@ -328,7 +338,8 @@ export function mechFieldsFor(v: Answers): typeof MECH_FIELDS {
       case 'repipe_units':
         return v.building_type === 'multi_family' && (!scope || scope.includes('repipe'));
       case 'pool_hot_tub':
-        return !scope || scope.includes('fixtures');
+        // n14: ticked in the scope list (it sets the fee line), not shown under the fixture count.
+        return false;
       case 'drain_tile':
       case 'roof_drainage':
         return house && (!scope || scope.includes('drainage'));
@@ -344,6 +355,24 @@ export function mechFieldsFor(v: Answers): typeof MECH_FIELDS {
     }
   };
   return MECH_FIELDS.filter((f) => want(f.key));
+}
+
+/**
+ * The plumbing quantities that must be entered (they set the fee for the parts of the work ticked):
+ * fixtures, hot water heating input, re-pipe units. Walkthrough 2, P6-1: the step labels them the
+ * same way validation treats them.
+ */
+export const MECH_REQUIRED: Record<string, { scope: MechScope; message: string }> = {
+  fixtures: { scope: 'fixtures', message: 'Enter the number of plumbing fixtures.' },
+  hot_water_input_kbtu: { scope: 'hydronic', message: 'Enter the hot water heating input in thousands of BTU/h.' },
+  repipe_units: { scope: 'repipe', message: 'Enter the number of units being re-piped.' },
+};
+
+/** Keys of the shown plumbing quantity inputs that are required for these answers. */
+export function mechRequiredKeys(v: Answers): string[] {
+  if (v.permit !== 'MECH' || !v.mech_scope) return [];
+  const scope = v.mech_scope;
+  return mechFieldsFor(v).map((f) => f.key).filter((k) => MECH_REQUIRED[k] !== undefined && scope.includes(MECH_REQUIRED[k].scope));
 }
 
 export function specFor(field: QuestionField): FieldSpec {
@@ -372,7 +401,10 @@ export function specIn(field: QuestionField, v: Answers): FieldSpec {
     return { ...spec, label: 'Standpipes, fire department connections and alarm or flow devices', hint: 'Used for the fee estimate. Leave blank if there are none.' };
   }
   if (field === 'mech' && v.permit === 'MECH') {
-    return { ...spec, label: 'Quantities for the fee estimate', hint: 'Only the parts of the work you chose above.' };
+    const required = mechRequiredKeys(v).length > 0;
+    return required
+      ? { ...spec, optional: false, label: 'Quantities for the permit fee', hint: 'The fee is set from these, so the ones not marked (optional) must be filled in. Only the parts of the work you chose above are listed.' }
+      : { ...spec, label: 'Quantities for the fee estimate', hint: 'Only the parts of the work you chose above.' };
   }
   // With the scope multi-select, geothermal is ticked there: the question is only which kind.
   if (field === 'geothermal' && v.permit === 'MECH' && v.mech_scope) {

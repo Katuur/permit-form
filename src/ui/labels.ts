@@ -238,4 +238,5 @@ export const MECH_SCOPE_LABELS: Record<MechScope, string> = {
   geothermal: 'Geothermal system',
   lawn_sprinkler: 'Lawn sprinkler backflow preventer',
   grease_interceptor: 'Grease interceptor',
+  pool_hot_tub: 'Pool, spa or hot tub supply and drainage',
 };

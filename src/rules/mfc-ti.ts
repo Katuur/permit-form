@@ -33,7 +33,11 @@ export const mfcTi: RuleModule = {
       if (sizeFails) sizeHit = [];
       else if (storeys !== null && area !== null) sizeHit = null; // both present and within limits: exempt
       else sizeHit = [...(storeys === null ? (['storeys'] as const) : []), ...(area === null ? (['building_floor_area_m2'] as const) : [])];
-      out.doc('radio-amplification-loi', 'BP-MFC-009', and(sizeHit, c.notExempt('radio_exempt_wood_frame')), c.S01TYPE ? { q: ['Q-FIRE-3'] } : {});
+      // Walkthrough 2, P3-1: the logic follows the bylaw (s.4.3: exempt when ≤ 3 storeys and ≤ 400 m², or when
+      // every wood-frame condition holds). For a house it stays flagged Q-FIRE-3 with the reason, so it never blocks.
+      out.doc('radio-amplification-loi', 'BP-MFC-009', and(sizeHit, c.notExempt('radio_exempt_wood_frame')), c.S01TYPE
+        ? { q: ['Q-FIRE-3'], note: 'Most houses are exempt from the Radio Amplification Bylaw because they are 3 storeys or less and 400 m² or less. This one is larger and does not meet every wood-frame condition, so Fire & Rescue will confirm whether they need a Letter of Intent.' }
+        : {});
     }
 
     // BP-MFC-010 fire department site plan (Part 9: Q-FIRE-2).

@@ -51,6 +51,8 @@ function documentPermit(id: DocumentId, c: Ctx, out: Out): PermitType {
   const primary: PermitType = c.permit ?? 'BP';
   if (id.startsWith('rp:')) return c.isSPR ? 'SPR' : 'BP';
   switch (id) {
+    case 'arborist-report':
+      return c.isDEMO ? 'DEMO' : 'BP';
     case 'title-search':
     case 'construction-fire-safety-plan':
     case 'site-survey':

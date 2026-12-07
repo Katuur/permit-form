@@ -5,7 +5,7 @@
 import type { CompletenessResult, Evaluation, QuestionField, UploadedFile } from '../rules/contract';
 import { MAX_FILES_PER_REQUIREMENT, checkCompleteness } from '../rules/contract';
 import { allowedRoles } from '../rules/derive';
-import { FIELD_SPECS, MECH_FIELDS, STEPS, isUnsureFollowUp, mechFieldsFor, shownQuestions, specFor, specIn, type StepId } from './fields';
+import { FIELD_SPECS, MECH_FIELDS, MECH_REQUIRED, STEPS, isUnsureFollowUp, mechRequiredKeys, shownQuestions, specFor, specIn, type StepId } from './fields';
 import { contactNeeds } from './contacts';
 import { ROLE_LABELS } from './labels';
 import { applyHigh, suggestions } from './prefill';
@@ -66,7 +66,8 @@ function questionProblems(step: StepId, d: Draft, ev: Evaluation): Problem[] {
       }
       continue;
     }
-    if (spec.optional) continue;
+    // The plumbing quantities are checked one by one in validateStep (mechRequiredKeys).
+    if (spec.optional || spec.kind === 'mech') continue;
     if (spec.kind === 'check') {
       if (val !== true) out.push({ key: field, target, message: 'Tick the box to confirm you will send the hazardous materials survey.' });
     } else if (spec.kind === 'multi') {
@@ -198,14 +199,8 @@ export function validateStep(step: StepId, ctx: ValidationContext): Problem[] {
     const ans = compiled.answers;
     if (ans.permit === 'MECH' && ans.mech_scope && ev.questions.some((q) => q.field === 'mech')) {
       const m = ans.mech ?? {};
-      const shown = new Set(mechFieldsFor(ans).map((f) => f.key));
-      const need: [string, boolean, string][] = [
-        ['fixtures', ans.mech_scope.includes('fixtures'), 'Enter the number of plumbing fixtures.'],
-        ['hot_water_input_kbtu', ans.mech_scope.includes('hydronic'), 'Enter the hot water heating input in thousands of BTU/h.'],
-        ['repipe_units', ans.mech_scope.includes('repipe'), 'Enter the number of units being re-piped.'],
-      ];
-      for (const [key, ticked, msg] of need) {
-        if (ticked && shown.has(key) && (m as Record<string, unknown>)[key] === undefined && d.badNumbers[`mech.${key}`] === undefined) push(`mech.${key}`, `mech-${key}`, msg);
+      for (const key of mechRequiredKeys(ans)) {
+        if ((m as Record<string, unknown>)[key] === undefined && d.badNumbers[`mech.${key}`] === undefined) push(`mech.${key}`, `mech-${key}`, MECH_REQUIRED[key]!.message);
       }
     }
     if (ev.questions.some((q) => q.field === 'mech')) {

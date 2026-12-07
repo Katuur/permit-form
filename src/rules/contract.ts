@@ -145,9 +145,11 @@ export type MechScope =
   | 'hydronic'
   | 'geothermal'
   | 'lawn_sprinkler'
-  | 'grease_interceptor';
+  | 'grease_interceptor'
+  /** Pool, spa or hot tub supply and drainage (S51; F-PL-4). Sets `mech.pool_hot_tub` (applicant walkthrough 2, n14). */
+  | 'pool_hot_tub';
 export const MECH_SCOPES: readonly MechScope[] = [
-  'fixtures', 'repipe', 'drainage', 'water_service', 'hydronic', 'geothermal', 'lawn_sprinkler', 'grease_interceptor',
+  'fixtures', 'repipe', 'drainage', 'water_service', 'hydronic', 'geothermal', 'lawn_sprinkler', 'grease_interceptor', 'pool_hot_tub',
 ];
 /** Trade work inside a building-permit project (`ans.trade_work`; applicant review M7). */
 export type TradeWork = 'electrical' | 'plumbing' | 'sprinklers';
@@ -430,6 +432,12 @@ export interface Answers {
   change_of_use?: YesNoUnknown;
   /** Part 9 building with common egress systems and firewalls (engineer-added; BP-MFC-006, BP-TI-008). */
   common_egress_firewalls?: YesNoUnknown;
+  /**
+   * Work inside one strata unit: does it change exits, corridor walls or the fire separations between the
+   * unit and the rest of the building? Gates BP-MFC-006 / BP-TI-008 for one unit (applicant walkthrough 2,
+   * P2-1). (engineer-added)
+   */
+  unit_affects_fire_separations?: YesNoUnknown;
   /** Water-penetration repair to a multi-family residential building (engineer-added; F-BP-R2). */
   water_penetration_repair?: YesNoUnknown;
   /** Awning or canopy over public property (engineer-added; BP-MFC-020). */
@@ -543,6 +551,11 @@ export interface Answers {
   electrical_value_estimate?: YesNoUnknown;
   heat_pump_generator_ac_ev?: YesNoUnknown;
   ev_charger?: YesNoUnknown;
+  /**
+   * Will any heat pump, air conditioner, generator or EV charger equipment be outdoors? EL-004 site plan:
+   * 'yes' or unanswered = firm; 'no' (all indoors) = flagged; 'unknown' = flagged (applicant walkthrough 2, P1-1). (engineer-added)
+   */
+  equipment_outdoors?: YesNoUnknown;
   is_heat_pump_only?: YesNoUnknown;
   /** New or relocated electrical service (EL-008). (engineer-added) */
   el_new_or_relocated_service?: YesNoUnknown;
@@ -701,6 +714,7 @@ export const DOCUMENT_IDS = [
   'traffic-control-signage-plan',
   'works-services-agreement',
   'tree-management-plan',
+  'arborist-report',
   'bc-building-code-checklist',
   'part9-step-code-dvr',
   'ti-drawings',

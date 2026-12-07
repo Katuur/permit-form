@@ -51,7 +51,11 @@ export const registeredProfessionals: RuleModule = {
     // Part 3 multi-family or commercial building the row may or may not apply (it reads `code_part == 3`
     // only): kept, flagged for staff with the reason. Needs a chosen work (no list before the work is known).
     const p3Interior = c.MFC && (c.work('alteration_interior') || (c.work('repair') && c.interiorOnly === 'yes'));
-    out.doc(env, 'BP-SFD-012', and(c.isBP, c.MFC, c.cp3, c.A.work !== undefined && !c.TI),
+    // Applicant walkthrough 2, P2-1 (§16 item 35): the interior of one strata unit, with the work all inside
+    // (implied by "Alteration: interior only", or said for a repair), does not touch the building envelope the
+    // row is about, so no envelope professional. Other Part 3 interior work stays flagged as above.
+    const unitInteriorOnly = c.D.strataKind === 'unit' && p3Interior;
+    out.doc(env, 'BP-SFD-012', and(c.isBP, c.MFC, c.cp3, c.A.work !== undefined && !c.TI, !unitInteriorOnly),
       p3Interior ? { flag: true, note: 'The work is inside the building and does not change its outside walls, roof or windows. Staff will confirm whether a building envelope professional is needed.' } : {});
     out.doc(env, 'BP-SFD-012', bool(c.SFD_SCOPE && c.work('new')));
     out.doc(env, 'BP-SFD-012', bool(c.SFD_SCOPE && addArea !== null && addArea > 46));
@@ -73,12 +77,18 @@ export const registeredProfessionals: RuleModule = {
     // Architectural: BP-MFC-006, BP-TI-008.
     // Workflow audit M13: for the interior of one residential strata unit the rows (written for MFC/TI scopes)
     // are applied as written (stricter reading) and flagged for staff to confirm an architect is needed.
-    const unitInterior = c.D.strataKind === 'unit' && c.work('alteration_interior', 'repair')
+    // Applicant walkthrough 2, P2-1 (§16 item 35): the rows are about the building's common exits and fire
+    // separations (S05 s.9.3(b),(d)), so for one unit the form asks whether the work changes them
+    // (`unit_affects_fire_separations`): 'no' = no architect; 'yes' = firm; 'unknown' or unanswered = flagged.
+    const oneUnit = c.D.strataKind === 'unit' && c.work('alteration_interior', 'repair');
+    const unitAnswer = c.A.unit_affects_fire_separations;
+    const unitGate: Hit = !oneUnit ? [] : unitAnswer === 'no' ? null : unitAnswer === 'unknown' ? ['unit_affects_fire_separations'] : [];
+    const unitInterior = oneUnit && unitAnswer !== 'yes'
       ? { flag: true, note: 'The work is inside one strata unit. Staff will confirm whether a registered architect is needed for it.' }
       : {};
     const workChosen = c.A.work !== undefined;
-    out.doc(rp('architectural'), 'BP-MFC-006', and(c.isBP, c.MFC, workChosen, or(c.cp3, c.yes('common_egress_firewalls'))), unitInterior);
-    out.doc(rp('architectural'), 'BP-TI-008', and(c.MFC_TI, or(c.cp3, c.yes('common_egress_firewalls'))), unitInterior);
+    out.doc(rp('architectural'), 'BP-MFC-006', and(c.isBP, c.MFC, workChosen, or(c.cp3, c.yes('common_egress_firewalls')), unitGate), unitInterior);
+    out.doc(rp('architectural'), 'BP-TI-008', and(c.MFC_TI, or(c.cp3, c.yes('common_egress_firewalls')), unitGate), unitInterior);
 
     // SPR-002: fire suppression on a sprinkler permit.
     const heads = c.num('sprinkler_heads_new_or_relocated');

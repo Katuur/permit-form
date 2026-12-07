@@ -41,7 +41,14 @@ export const trades: RuleModule = {
     // Electrical.
     out.doc('electrical-application-form', 'EL-001', bool(c.isEL));
     out.doc('electrical-declaration', 'EL-003', bool(c.isEL), { q: ['Q-EL-1'] });
-    out.doc('electrical-site-plan', 'EL-004', and(c.isEL, c.yes('heat_pump_generator_ac_ev')));
+    // EL-004 (applicant walkthrough 2, P1-1, §16 item 38): the site plan shows where the equipment goes on the
+    // lot. The row has no indoor exception, so equipment all indoors (an EV charger on a garage wall) keeps it,
+    // flagged with the reason: staff confirm whether they need it. Outdoors or unanswered: firm.
+    const outdoors = c.A.equipment_outdoors;
+    out.doc('electrical-site-plan', 'EL-004', and(c.isEL, c.yes('heat_pump_generator_ac_ev'), outdoors === 'unknown' ? ['equipment_outdoors'] : []),
+      outdoors === 'no'
+        ? { flag: true, note: 'You said all the equipment is indoors. The site plan shows where outdoor equipment goes on the lot, so staff will tell you if they need one.' }
+        : {});
     out.doc('load-calculation', 'EL-005', and(c.isEL, c.yes('ev_charger')), c.type('sfd', 'duplex', 'coach_house') ? {} : { q: ['Q-EL-3'] });
     // EL-011: hazmat survey on a trade permit only for renovation work in a pre-1990 building (matrix trigger;
     // Q-HAZ-2). Applicant review M6: trade work is renovation work when it opens walls, ceilings or floors or

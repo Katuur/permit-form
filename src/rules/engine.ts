@@ -120,6 +120,11 @@ export function expandScopes(A: Answers): Answers {
     out.hydronic_heating = yn(s.has('hydronic'));
     out.lawn_sprinkler_backflow = yn(s.has('lawn_sprinkler'));
     out.grease_interceptor = yn(s.has('grease_interceptor'));
+    // Walkthrough 2, n14: the pool, spa or hot tub is a scope tick, not a box under the fixture count.
+    const { pool_hot_tub: _pool, ...mech } = A.mech ?? {};
+    void _pool;
+    out.mech = s.has('pool_hot_tub') ? { ...mech, pool_hot_tub: true } : mech;
+    if (!Object.keys(out.mech).length) delete out.mech;
     if (!s.has('geothermal')) out.geothermal = 'none';
     else if (out.geothermal === 'none') delete out.geothermal;
     if (!s.has('drainage')) {

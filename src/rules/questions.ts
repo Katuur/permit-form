@@ -107,6 +107,8 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask('contaminated_soils', c.MFC_NEW_ADD || yesB('cp_program'), ['BP-MFC-004', 'BP-MFC-008']);
   ask('registered_professionals', c.isBP, [c.MFC_FORM ? 'BP-MFC-007' : 'BP-SFD-011']);
   ask('common_egress_firewalls', c.isBP && c.MFC && c.codePart === 9, ['BP-MFC-006', 'BP-TI-008']);
+  // Walkthrough 2, P2-1: one strata unit's interior asks whether the shared exits and fire separations change.
+  ask('unit_affects_fire_separations', c.isBP && c.MFC && c.D.strataKind === 'unit' && workIn('alteration_interior', 'repair'), ['BP-MFC-006']);
   ask('driveway_change', c.isBP && c.S01TYPE && site, ['BP-SFD-023']);
   ask('work_on_district_land', c.isBP && site, ['BP-SFD-024']);
   ask('street_occupancy', c.isBP, ['BP-ALL-018']);
@@ -159,6 +161,8 @@ export function computeQuestions(c: Ctx, out: Out): QuestionItem[] {
   ask(['heat_pump_generator_ac_ev', 'ev_charger', 'el_new_or_relocated_service', 'el_temporary_service'], c.isEL && elScope === undefined,
     ['EL-004', 'EL-005', 'EL-008', 'F-EL-3']);
   ask('is_heat_pump_only', c.isEL && elScope === undefined && yesB('heat_pump_generator_ac_ev'), ['EL-013']);
+  // Walkthrough 2, P1-1: where the equipment goes decides whether the EL-004 site plan is firm.
+  ask('equipment_outdoors', c.isEL && yesB('heat_pump_generator_ac_ev'), ['EL-004']);
   ask('el_service_type', c.isEL && elScope !== undefined && elScope.some((x) => x === 'main_service' || x === 'service_relocation' || x === 'temporary_service'), ['EL-001']);
   ask(['electrical_value', 'electrical_value_estimate'], c.isEL, ['EL-001', 'EL-006']);
   // M8: one "What does the work include?" multi-select (S51) when `mech_scope` is given; geothermal only when ticked.
