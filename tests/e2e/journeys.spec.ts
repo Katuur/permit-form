@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   answer,
   answerRest,
+  choosePermit,
   continueStep,
   declareAndDownload,
   fillApplicant,
@@ -25,14 +26,9 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   await expect(card).toContainText('1979');
   await expect(card).toContainText('as of 2026-12-06');
   await expect(card.getByRole('link', { name: /RS3/ })).toHaveAttribute('href', /ZONING_BYLAW/);
-  await continueStep(page, 'Who is applying?');
-
-  await fillApplicant(page, 'architect_designer', { name: 'Alex Fraser', email: 'fraser@example.com', phone: '604-555-0188' });
-  await page.getByRole('button', { name: 'Add another owner' }).click();
-  await page.fill('#owner-1-name', 'Lee Fraser');
   await continueStep(page, 'What are you applying for?');
 
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'architect_designer');
   await page.fill('#description', 'Demolish the 1979 house and build a new two-storey house with a secondary suite.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
@@ -55,6 +51,20 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   await answerRest(page);
   // The wildfire development permit appears as an approval needed first.
   await expect(page.locator('#aside')).toContainText('Wildfire');
+  await continueStep(page, 'Who is involved?');
+
+  await fillApplicant(page, { name: 'Alex Fraser', email: 'fraser@example.com', phone: '604-555-0188' });
+  await page.getByRole('button', { name: 'Add another owner' }).click();
+  await page.fill('#owner-1-name', 'Lee Fraser');
+  // A new house: the Registered Professionals the scope needs are asked for, by discipline.
+  const pros = page.locator('#professionals-block');
+  await expect(pros).toContainText('Structural Registered Professional');
+  await expect(pros).toContainText('Geotechnical Registered Professional');
+  await page.fill('#pro-structural-name', 'Sid Structural');
+  await page.fill('#pro-structural-company', 'Sid Engineering Ltd.');
+  // Contractor optional for a building permit; the demolition is mentioned.
+  await expect(page.locator('#contractor-block .why')).toContainText('recycling and disposal report');
+  await expect(page.locator('#contractor-name')).not.toHaveAttribute('aria-required', 'true');
   await continueStep(page, 'Permits and documents');
 
   await expect(page.locator('#permit-list')).toContainText('Building permit');
@@ -76,6 +86,7 @@ test('new house on a wildfire lot: wildfire DP gate, demolition, package', async
   expect(manifest.answers.permit).toBe('BP');
   expect(manifest.answers.work).toBe('new');
   expect(manifest.answers.owners?.map((o) => o.name)).toEqual(['Alex Fraser', 'Lee Fraser']);
+  expect(manifest.answers.professionals).toEqual({ structural: { name: 'Sid Structural', company: 'Sid Engineering Ltd.' } });
   const permits = manifest.evaluation.permits.map((p) => p.id);
   expect(permits).toEqual(expect.arrayContaining(['BP', 'DEMO', 'SPR']));
   expect(manifest.evaluation.prerequisites.map((p) => p.id)).toContain('PRE-WF');
@@ -94,12 +105,9 @@ test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI d
   await expect(card).toContainText('Strata lot');
   await expect(card).toContainText('AC1');
   await expect(card).toContainText('whole strata lot');
-  await continueStep(page, 'Who is applying?');
-
-  await fillApplicant(page, 'tenant', { name: 'Owners of Strata Plan LMS 1234', kind: 'strata', email: 'council@example.com' });
   await continueStep(page, 'What are you applying for?');
 
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'tenant');
   await page.fill('#description', 'Tenant improvement for a dental office in unit 203: new partitions, plumbing and lighting.');
   await answer(page, 'building_type', 'commercial');
   await answer(page, 'work', 'tenant_improvement');
@@ -115,6 +123,17 @@ test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI d
 
   await answer(page, 'variance', 'none');
   await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+
+  await fillApplicant(page, { name: 'Owners of Strata Plan LMS 1234', kind: 'strata', email: 'council@example.com' });
+  // Part 3 tenant improvement: a registered architect is required; the tenant is the applicant, so no tenant block.
+  await expect(page.locator('#designer-block > legend')).toContainText('Architect');
+  await expect(page.locator('#designer-block > legend')).toContainText('Required');
+  await expect(page.locator('#tenant-block')).toHaveCount(0);
+  await expect(page.locator('#strata-approval-note')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#errsum')).toContainText('Enter the name of the architect.');
+  await page.fill('#designer-name', 'Ada Architect');
   await continueStep(page, 'Permits and documents');
   await expect(page.locator('#doc-ti-drawings')).toBeVisible();
   await expect(page.locator('#doc-strata-agm-minutes')).toBeVisible();
@@ -128,6 +147,7 @@ test('strata unit tenant improvement: unit search, tenant applicant, Part 3 TI d
   expect(manifest.parcel?.unit).toBe('203');
   expect(manifest.answers.applicant_role).toBe('tenant');
   expect(manifest.answers.tenant?.name).toBe('Jordan Tester');
+  expect(manifest.answers.designer?.name).toBe('Ada Architect');
   expect(manifest.answers.owner_is_strata_corporation).toBe('yes');
   expect(manifest.answers.occupancy_classes).toEqual(['D']);
   const docs = manifest.evaluation.documents.map((d) => d.id);
@@ -139,18 +159,26 @@ test('demolition of a pre-1990 house: separate demolition permit with hazmat sur
   await start(page);
   await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
   await expect(page.locator('#propcard')).toContainText('Built 1922');
-  await continueStep(page, 'Who is applying?');
-
-  await fillApplicant(page, 'owner', { name: 'Robin Owner', email: 'robin@example.com', phone: '604-555-0110' });
   await continueStep(page, 'What are you applying for?');
 
-  await radio(page, 'permit', 'DEMO');
+  await choosePermit(page, 'DEMO', 'owner');
   await page.fill('#description', 'Demolish the existing 1922 single family house and garage.');
   await answer(page, 'demolition_structure', 'sfd');
   await answer(page, 'construction_value', '45000');
   await answerRest(page);
   await continueStep(page, 'Tell us about the scope');
   await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+
+  await fillApplicant(page, { name: 'Robin Owner', email: 'robin@example.com', phone: '604-555-0110' });
+  // A separate demolition permit needs the demolition contractor; no designer is asked.
+  await expect(page.locator('#contractor-block > legend')).toContainText('Demolition contractor');
+  await expect(page.locator('#contractor-block .why')).toContainText('Required for demolition permits');
+  await expect(page.locator('#designer-block')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#errsum')).toContainText('Enter the name of the demolition contractor.');
+  await page.fill('#contractor-name', 'Nelson Demolition Ltd.');
+  await page.fill('#contractor-licence', 'NS-IMBL-5521');
   await continueStep(page, 'Permits and documents');
 
   await expect(page.locator('#permit-DEMO')).toContainText('You are applying for this');
@@ -164,6 +192,7 @@ test('demolition of a pre-1990 house: separate demolition permit with hazmat sur
   const { manifest, entries } = await declareAndDownload(page, 'Robin Owner');
   expect(manifest.complete).toBe(true);
   expect(manifest.answers.permit).toBe('DEMO');
+  expect(manifest.answers.contractor).toEqual({ name: 'Nelson Demolition Ltd.', business_licence: 'NS-IMBL-5521' });
   expect(manifest.parcel?.year_built).toBe(1922);
   expect(manifest.evaluation.permits.find((p) => p.role === 'primary')?.id).toBe('DEMO');
   const docs = manifest.evaluation.documents.map((d) => d.id);
@@ -177,15 +206,10 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   await pickAddress(page, '6665 Royal Ave', '6665 Royal Avenue');
   await expect(page.locator('#propcard')).toContainText('C1');
   await expect(page.locator('#unit-note')).toContainText('strata units');
-  await continueStep(page, 'Who is applying?');
-
-  await fillApplicant(page, 'contractor', { name: 'Royal Holdings Ltd.', kind: 'company', email: 'office@example.com' });
-  await expect(page.locator('#owner-0')).toContainText('corporate search');
-  await page.fill('#contractor-name', 'Jordan Tester');
-  await page.fill('#contractor-licence', 'WV-BL-20417');
   await continueStep(page, 'What are you applying for?');
 
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'contractor');
+  await expect(page.locator('#owner-authorization-note')).toContainText("Registered Owner's Authorization Letter");
   await page.fill('#description', 'Interior alteration of the ground-floor shop: new washroom and gas range.');
   await answer(page, 'building_type', 'commercial');
   await answer(page, 'work', 'alteration_interior');
@@ -198,6 +222,12 @@ test('commercial C1 alteration: corporate owner, gas work pointer to Technical S
   await answer(page, 'variance', 'none');
   await answer(page, 'gas_work', 'yes');
   await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+
+  await fillApplicant(page, { name: 'Royal Holdings Ltd.', kind: 'company', email: 'office@example.com' });
+  await expect(page.locator('#owner-0')).toContainText('corporate search');
+  await page.fill('#contractor-name', 'Jordan Tester');
+  await page.fill('#contractor-licence', 'WV-BL-20417');
   await continueStep(page, 'Permits and documents');
 
   const gas = page.locator('#permit-TSBC_GAS');
@@ -236,11 +266,8 @@ test('address not found: manual address, no parcel, map questions asked instead'
   await expect(page.locator('#manual-street')).toBeFocused();
   await expect(page.locator('#manual-street')).toHaveValue('9999 Nowhere Road');
   await page.fill('#manual-postal', 'V7S 9Z9');
-  await continueStep(page, 'Who is applying?');
-
-  await fillApplicant(page, 'owner', { name: 'Sam Owner', email: 'sam@example.com', phone: '604-555-0100' });
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'owner');
   await page.fill('#description', 'Interior renovation of the kitchen and main bathroom.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'alteration_interior');
@@ -254,6 +281,8 @@ test('address not found: manual address, no parcel, map questions asked instead'
   await answer(page, 'variance', 'none');
   await answerRest(page);
   await expect(page.locator('#scope-warnings')).toContainText('No property was matched');
+  await continueStep(page, 'Who is involved?');
+  await fillApplicant(page, { name: 'Sam Owner', email: 'sam@example.com', phone: '604-555-0100' });
   await continueStep(page, 'Permits and documents');
   // Pre-1990 answered "Not sure": the hazmat survey is listed, flagged for staff.
   const hazmat = page.locator('#doc-hazmat-survey');
@@ -289,4 +318,95 @@ test('address not found: manual address, no parcel, map questions asked instead'
   expect(manifest.declaration?.truthful).toBe(true);
   expect(manifest.declaration?.signature).toBe('Sam Owner');
   expect(summary).toContain('The applicant declared that');
+});
+
+test('contacts follow the permit and scope: electrical, homeowner, building permit, Part 3', async ({ page }) => {
+  await start(page);
+  await pickAddress(page, '2586 Nelson', '2586 Nelson Avenue');
+  await continueStep(page, 'What are you applying for?');
+
+  // Electrical permit, owner not doing the work: the contractor is required.
+  await choosePermit(page, 'EL', 'owner');
+  await page.fill('#description', 'New EV charger in the garage.');
+  await answer(page, 'building_type', 'sfd');
+  await answer(page, 'work', 'alteration_interior');
+  await answer(page, 'homeowner_doing_own_work', 'no');
+  await answerRest(page);
+  await continueStep(page, 'Tell us about the scope');
+  await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+  await fillApplicant(page, { name: 'Robin Owner', email: 'robin@example.com', phone: '604-555-0110' });
+  const contractor = page.locator('#contractor-block');
+  await expect(contractor.locator('> legend')).toContainText('Electrical contractor');
+  await expect(contractor.locator('> legend')).toContainText('Required');
+  await expect(contractor.locator('.why')).toContainText('Required for electrical permits');
+  await expect(page.locator('#contractor-name')).toHaveAttribute('aria-required', 'true');
+  await expect(page.locator('label[for="contractor-trade"]')).toContainText('Electrical contractor licence number');
+  await expect(page.locator('#designer-block')).toHaveCount(0);
+  await expect(page.locator('#site_contact-name')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const errsum = page.locator('#errsum');
+  await expect(errsum).toContainText('Enter the name of the electrical contractor doing the work. A homeowner doing their own work can say so on the Project step.');
+  await expect(errsum).toContainText("Enter the contractor's electrical contractor licence number.");
+
+  // The homeowner does the work: no contractor.
+  await page.locator('#rail-project').click();
+  await answer(page, 'homeowner_doing_own_work', 'yes');
+  await page.locator('#rail-people').click();
+  await expect(page.locator('#contractor-homeowner')).toContainText('no contractor is needed');
+  await expect(page.locator('#contractor-block')).toHaveCount(0);
+  await continueStep(page, 'Permits and documents');
+
+  // A homeowner's building permit for a deck: contractor and designer optional, site contact asked.
+  await page.locator('#rail-project').click();
+  await radio(page, 'permit', 'BP');
+  await answer(page, 'work', 'deck');
+  await page.locator('#rail-people').click();
+  await expect(page.locator('#contractor-block > legend')).not.toContainText('Required');
+  await expect(page.locator('#contractor-block .why')).toContainText('Optional now');
+  await expect(page.locator('#contractor-trade')).toHaveCount(0);
+  await expect(page.locator('#designer-block > legend')).toContainText('Architect or designer');
+  await expect(page.locator('#site_contact-name')).toBeVisible();
+  await expect(page.locator('#professionals-block')).toHaveCount(0);
+
+  // A new Part 3 commercial building: the architect and the Registered Professionals.
+  await page.locator('#rail-project').click();
+  await answer(page, 'building_type', 'commercial');
+  await answer(page, 'work', 'new');
+  await answer(page, 'code_part', '3');
+  await page.locator('#rail-people').click();
+  await expect(page.locator('#designer-block > legend')).toContainText('Required');
+  const pros = page.locator('#professionals-block');
+  for (const d of ['Structural', 'Mechanical', 'Electrical', 'Geotechnical', 'Fire suppression']) await expect(pros).toContainText(`${d} Registered Professional`);
+  await expect(pros).toContainText('coordinating Registered Professional on Schedule A');
+});
+
+test('a draft saved under the old step order opens on the same step', async ({ page }) => {
+  await start(page);
+  // Version 1 drafts had Applicant and contacts as step index 1.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'dwv-permit-form-draft-v1',
+      JSON.stringify({
+        version: 1,
+        step: 1,
+        address: { query: '', label: null, rows: [], manual: true, manualStreet: '1 Test Road' },
+        parcel: null,
+        values: { permit: 'EL', applicant_role: 'contractor', applicant: { name: 'Jordan Tester' } },
+        owners: [{ kind: 'person', name: 'Alex Owner' }],
+        attempted: [0, 1],
+      }),
+    );
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Who is involved?' })).toBeVisible();
+  await expect(page.locator('#eyebrow')).toContainText('Step 4 of 6: Applicant and contacts');
+  await expect(page.locator('#applicant-name')).toHaveValue('Jordan Tester');
+  await expect(page.locator('#applicant-role-note')).toContainText('contractor');
+  // The old step 1 was attempted: it is the contacts step now, and its errors show there (contractor missing).
+  await expect(page.locator('#rail-people')).toHaveClass(/cur/);
+  await expect(page.locator('#contractor-name-err')).toBeVisible();
+  await page.locator('#rail-project').click();
+  await expect(page.locator('input[name="permit"][value="EL"]')).toBeChecked();
+  await expect(page.locator('input[name="applicant_role"][value="contractor"]')).toBeChecked();
 });

@@ -120,8 +120,8 @@ export async function declareAndDownload(page: Page, signature: string): Promise
   return { manifest, fileName: download.suggestedFilename(), entries: Object.keys(files), summary: strFromU8(files['summary.html'] as Uint8Array) };
 }
 
-export async function fillApplicant(page: Page, role: string, owner?: PersonInput & { kind?: 'person' | 'company' | 'strata' }): Promise<void> {
-  await radio(page, 'applicant_role', role);
+/** The contacts step: the applicant (who is applying is chosen on the Project step) and the first owner. */
+export async function fillApplicant(page: Page, owner?: PersonInput & { kind?: 'person' | 'company' | 'strata' }): Promise<void> {
   await fillPerson(page, 'applicant', { name: 'Jordan Tester', email: 'jordan@example.com', phone: '604-555-0142', address: '100 Example Street, Vancouver BC' });
   if (owner) {
     if (owner.kind && owner.kind !== 'person') await radio(page, 'owner-0-kind', owner.kind);
@@ -129,4 +129,10 @@ export async function fillApplicant(page: Page, role: string, owner?: PersonInpu
   } else {
     await fillPerson(page, 'owner-0', { name: 'Alex Owner', email: 'alex@example.com' });
   }
+}
+
+/** Project step: the permit and who is applying. */
+export async function choosePermit(page: Page, permit: string, role: string): Promise<void> {
+  await radio(page, 'permit', permit);
+  await radio(page, 'applicant_role', role);
 }

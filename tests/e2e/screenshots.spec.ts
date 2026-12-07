@@ -1,15 +1,15 @@
 /**
- * Visual check of the three key screens: property card, documents step and
- * review. Each screen is asserted, then captured at deviceScaleFactor 2.
+ * Visual check of the key screens: property card, contacts step, documents
+ * step and review. Each screen is asserted, then captured at deviceScaleFactor 2.
  * Screenshots go to the test output folder, or to $SHOTS when it is set.
  */
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { answer, answerRest, continueStep, fillApplicant, pageErrors, pickAddress, radio, start, uploadAllMissing } from './helpers';
+import { answer, answerRest, choosePermit, continueStep, fillApplicant, pageErrors, pickAddress, start, uploadAllMissing } from './helpers';
 
 test.use({ deviceScaleFactor: 2, viewport: { width: 1280, height: 900 } });
 
-test('key screens: property card, documents, review', async ({ page }, info) => {
+test('key screens: property card, contacts, documents, review', async ({ page }, info) => {
   const shot = (name: string) => (process.env.SHOTS ? join(process.env.SHOTS, name) : info.outputPath(name));
 
   await start(page);
@@ -21,10 +21,8 @@ test('key screens: property card, documents, review', async ({ page }, info) => 
   await page.evaluate(() => { document.getElementById('propcard')?.scrollIntoView(); window.scrollBy(0, -260); });
   await page.screenshot({ path: shot('01-property-card.png') });
 
-  await continueStep(page, 'Who is applying?');
-  await fillApplicant(page, 'architect_designer', { name: 'Alex Fraser', email: 'fraser@example.com' });
   await continueStep(page, 'What are you applying for?');
-  await radio(page, 'permit', 'BP');
+  await choosePermit(page, 'BP', 'architect_designer');
   await page.fill('#description', 'Demolish the 1979 house and build a new two-storey house with a secondary suite.');
   await answer(page, 'building_type', 'sfd');
   await answer(page, 'work', 'new');
@@ -42,6 +40,14 @@ test('key screens: property card, documents, review', async ({ page }, info) => 
   await answer(page, 'storm_outlet', 'sewer');
   await answer(page, 'geothermal', 'none');
   await answerRest(page);
+  await continueStep(page, 'Who is involved?');
+
+  await fillApplicant(page, { name: 'Alex Fraser', email: 'fraser@example.com' });
+  await page.fill('#pro-structural-name', 'Sid Structural');
+  await expect(page.locator('#professionals-block')).toContainText('Geotechnical Registered Professional');
+  await expect(page.locator('#contractor-block .why')).toContainText('Optional now');
+  await page.evaluate(() => { document.getElementById('professionals-block')?.scrollIntoView(); window.scrollBy(0, -120); });
+  await page.screenshot({ path: shot('04-contacts-step.png') });
   await continueStep(page, 'Permits and documents');
 
   // Leave the last document missing so the screen shows both states.
