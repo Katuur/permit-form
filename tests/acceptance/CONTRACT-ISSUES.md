@@ -189,3 +189,60 @@ and the code were changed.
     none was changed. *Tests added* (`bp-sfd.test.ts`): deck and solar on an
     SFD lot → no `site-survey`, BP-SFD-002/003 silent; new coach house →
     survey and site plan still fire.
+
+## Workflow audit (2026-12-07)
+
+`docs/reviews/workflow-audit.md` asked the form to use what the parcel record
+says. The contract changes are in RULES-CONTRACT.md §2.1 (what the record
+says), §2.2 (scope multi-selects), §2.4 (new predicates), §4.2 (architect for
+a strata unit), §8 (7 new warnings), §10 (question conditions) and §16 items
+16–20 (staff-policy decisions).
+
+**Acceptance tests changed**: **0**. Every existing acceptance test passes
+unchanged. The new inputs are optional: with no `el_scope`, `mech_scope`,
+`interior_only` or `existing_building` the engine asks the same questions and
+applies the same rows as before.
+
+**Acceptance tests added**: `tests/acceptance/workflow-audit.test.ts` (40
+tests) on real parcels (2586 Nelson Ave, 7255 Arbutus Pl, 201-475 13th St,
+1460 Esquimalt Ave, 1403 Marine Dr and others). One warning was first written
+to cite MECH-002; the existing `[-MECH-002]` test caught it, and the warning
+now cites MECH-001 (the row that applies). The test was not changed.
+
+**Unit tests changed** (each because the UI moved, not to relax a check):
+
+- `tests/unit/review-fixes.test.ts`: the "unknown version" fixture used
+  version 3, which is now the current draft version; it uses 4.
+- `tests/unit/step-order.test.ts`: the saved version is `DRAFT_VERSION`
+  instead of the literal 2; the EL contractor case adds the FSR name and number
+  (now required on electrical permits, M15/S46); the "who is applying" check
+  moved from the Project step to the contacts step (M16).
+
+**Unit tests added**: `tests/unit/derive.test.ts` (43, including "every current
+use in public/data is mapped") and `tests/unit/workflow-ui.test.ts` (20:
+pre-fill, trade mapping, generated summary, contractor as applicant, roles,
+version-2 draft migration).
+
+**End-to-end tests changed** (the flow changed; every check kept where the
+behaviour still exists):
+
+- Who is applying is chosen on the contacts step (M16): `choosePermit` keeps
+  the role and `fillApplicant` chooses it. The role-hint, tenant-rule,
+  mailing-address and old-draft tests check the role on the contacts step.
+  The keyboard test no longer arrows through the role radios on Project (they
+  are not there); it still arrows through the permit radios.
+- The description is no longer typed on Project (C4). Journeys rely on the
+  generated summary; the draft-reload test edits `#description` on Project
+  details and checks it survives the reload there.
+- The error-summary test (A2, N4) uses the permit radio instead of the
+  description to show that the summary stays frozen while fixing.
+- Trade journeys answer "Where is the work?" (C2) and the scope lists (M8,
+  M10); the homeowner question is answered on the contacts step (M14, M16).
+- A District-records card replaces the building-type radios until "Change" is
+  pressed: `answer()` presses it first. `answerRest()` accepts "Is that
+  right?" record values.
+
+**End-to-end tests added**: `tests/e2e/workflow-audit.spec.ts` (5): the owner's
+report (2586 Nelson Ave + Electrical: "Single family house" pre-filled, no
+"New construction", no description on Project), vacant lot, strata unit
+interior, commercial tenant improvement, demolition.

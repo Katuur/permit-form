@@ -438,3 +438,57 @@ Per permit:
 - The evaluation matrix used `compile()` from `src/ui/state.ts`, loaded through Vite SSR from `/tmp`. The UI run used a build to `/tmp/audit/dist` with `vite preview` on port 4173. No file in the repository was changed except this report.
 - The row counts in §4 come from `data/parcels.json`, snapshot 2026-12-06.
 - Items marked "staff must confirm" (C5 duplex and strata homeowner permits, M12, M13 architect, M17 jurisdiction, m7) are policy questions. The engineer should implement them as staff-to-confirm flags, not as hard rules.
+
+## Resolution (2026-12-07)
+
+Implemented on branch `claude/project-thread-ctl2q3`. The pure derivation is
+`src/rules/derive.ts` (Tables A–D and F); the records guidance module is
+`src/rules/records.ts`; the UI pre-fill is `src/ui/prefill.ts`; the generated
+summary is `src/ui/summary.ts`. Contract: RULES-CONTRACT.md §2.1, §2.2, §2.4,
+§4.2, §8, §10, §16 items 16–20.
+
+| Finding | Status | How |
+|---|---|---|
+| C1 | Fixed | Building type derived from BC Assessment use (Table A, all 62 uses mapped, unit-tested). High confidence is filled in and shown as "From District records" with a Change control; a different choice is noted and warning `building-differs-from-records` is flagged for staff. |
+| C2 | Fixed | Trade permits ask "Where is the work?" (Table D), mapped onto `work` (existing building → `alteration_interior`, new building → `new`, service only → no work). |
+| C3 | Fixed | BP work options filtered by the property (Table C); "My project isn’t listed" shows the rest and records the choice for staff (`work-conflicts-with-parcel`, flagged). |
+| C4 | Fixed | No description on Project. Project details ends with a summary written from the answers (editable, can be regenerated) and optional notes. |
+| C5 | Fixed | Homeowner question only under `homeownerAllowed`; a stale "yes" no longer removes the contractor. Duplex, coach house and bare-land strata flagged (`homeowner-permit-check`). |
+| C6 | Fixed | `existing_building` derived from the record and shown on the property card with "Something is wrong"; pre-1990, hazmat and demolish questions are not asked on a vacant lot. |
+| M1 | Fixed | The trade work question no longer depends on year built (Table D). |
+| M2 | Fixed | New-construction building types filtered by zone family; others behind "Show other options", warning `zone-mismatch` (flagged). |
+| M3 | Fixed | Impossible type × work pairs hidden and blocked (`work-type-mismatch`, stop). |
+| M4 | Fixed | "Demolition only" is no longer offered on BP; "Apply for a demolition permit instead" switches the permit. |
+| M5 | Fixed | Demolition structure pre-filled from the record; vacant lots list only structures that can be there. |
+| M6 | Fixed | The new-home suite question is not asked on trade permits for existing buildings; EL asks about an existing suite from the record (confirm). |
+| M7 | Fixed | `demolish_existing` suggested from the record ("Is that right?"). |
+| M8 | Fixed | MECH asks a "What does the plumbing work include?" list; drainage and geothermal questions follow it. Without the list (old drafts) the old questions are asked. |
+| M9 | Fixed | Quantity inputs follow the list and the building type; the sprinkler-device fee input is on SPR only. |
+| M10 | Fixed | EL asks one list matching S46 J7 (EV charger asked once), plus service type and FSR. |
+| M11 | Fixed | Electrical value required; "Not sure" asks for an estimate. |
+| M12 | Fixed | `interior_only` question; only an explicit "yes" skips site questions (§16 #16). |
+| M13 | Fixed (flagged) | Code part suggested from the record; the architect rows still apply to a strata unit and are flagged for staff (§16 #17). |
+| M14 | Fixed | Roles filtered by permit and property (Table F); the current choice stays visible and is checked. |
+| M15 | Fixed | "The contractor is: Me / Someone else" copies the applicant; FSR fields on EL. |
+| M16 | Fixed | Who is applying and the homeowner question are on the contacts step. |
+| M17 | Fixed | NOT ZONED parcels show a callout and the flagged `not-zoned-jurisdiction` warning. |
+| m1 | Fixed | Gas work asked on BP, MECH, and EL with a heat pump or generator. |
+| m2 | Fixed | Steps renamed "Permit and work" and "Project details". |
+| m3 | Fixed | Property card says the form uses the record and offers "Something is wrong". |
+| m4 | Fixed | Bare-land strata wording on the property card. |
+| m5 | Fixed | Parking-stall strata lots show a callout asking for the unit address. |
+| m6 | Fixed | Suite option reads "Add" or "Alter the existing" from the record. |
+| m7 | No change | BP-ALL-003 already applies to EL only and is flagged; MECH and SPR do not ask for it (§16 #19). |
+| m8 | Fixed | Review step and summary.html show where each pre-filled value came from (records, confirmed, changed); warnings show "Staff to confirm". |
+| m9 | Fixed | Demolition structure mapped from the same table (`demolitionStructureFor`). |
+| m10 | Fixed | Tenant hint shown only where a tenant can apply. |
+| m11 | Deferred | BP-SFD-011 applies to any SFD scope, so the optional question stays (§16 #20). |
+
+**Staff-policy decisions** (stricter reading kept, or asked with "Not sure"
+and flagged): interior-only work (§16 #16), architect for a single strata unit
+(#17), homeowner permits for duplex, coach house and bare-land strata (#18),
+any record-differs or not-listed choice (flagged warnings in §8).
+
+**Tests**: 1008 unit and acceptance tests (40 new acceptance, 63 new unit), 34
+end-to-end tests (5 new). No acceptance test was changed; see
+`tests/acceptance/CONTRACT-ISSUES.md`.
